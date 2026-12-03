@@ -1,13 +1,12 @@
 # Deployment
 
-Total Recall runs in Docker and reads Markdown decks from `recall-cards/` on
-the server. You can copy or sync the files there yourself, or let the app pull
-them from a [Git repository](#optional-git-sync). Review history is stored
-separately in `recall-data/reviews.db`.
+Total Recall runs in Docker and syncs Markdown decks from a private GitHub
+repository over HTTPS. The server keeps a clone in `recall-cards/` and stores
+review history separately in `recall-data/reviews.db`.
 
 ## First deployment
 
-Install Docker Engine and Docker Compose 2.24.4 or newer. Clone the application
+Install Docker Engine and the Docker Compose plugin. Clone the application
 repository and enter its directory (or enter your existing checkout):
 
 ```sh
@@ -15,69 +14,10 @@ git clone git@github.com:jvanlier/total-recall.git total-recall
 cd total-recall
 ```
 
-### Use a directory of cards
+### Set up GitHub authentication
 
-From the application checkout, create the mount directories:
-
-```sh
-mkdir -p recall-cards/cards recall-data
-```
-
-Copy or sync your Markdown decks into `recall-cards/cards/`. Keep any scheduler
-configuration in `recall-cards/.recall/config.toml` and preserve paths to images
-relative to their deck files. If `recall-cards/cards/` does not exist, the app
-scans `recall-cards/` itself. If switching from Git sync, reuse the existing
-`recall-cards/` and `recall-data/` directories as-is; adding an empty `cards/`
-subdirectory would hide decks stored at the root.
-
-Create `compose.override.yaml` next to `compose.yaml` to disable the app's Git
-sync and replace the default mounts, which include Git credentials:
-
-```yaml
-services:
-  recall:
-    environment:
-      RECALL_GIT_SYNC: "0"
-    volumes: !override
-      - ./recall-cards:/cards:ro
-      - ./recall-data:/data:rw
-```
-
-Docker Compose loads this override automatically. The cards directory does not
-need to be a Git checkout, and no GitHub token is required. Copy or sync updates
-into the directory on the host; the app picks them up on subsequent deck loads.
-
-The container runs as UID 1000. Make sure that user can read the cards and
-traverse their directories, and can write to `recall-data/`. If needed, set
-ownership of the data directory before starting the service:
-
-```sh
-sudo chown -R 1000:1000 recall-data
-```
-
-### Start the service
-
-Optionally, create a `.env` file next to `compose.yaml` to override the defaults:
-
-```dotenv
-PORT=8000
-TZ=Europe/Amsterdam
-```
-
-Build and start the service:
-
-```sh
-docker compose up -d
-```
-
-It serves on `http://server:8000` by default. The health endpoint is `/healthz`.
-
-## Optional Git sync
-
-To let the app pull from a private GitHub cards repository, use the base
-`compose.yaml` without the directory-only override above. The base configuration
-mounts the entire clone at `/cards` with write access for `git pull --ff-only`.
-Do not make local commits in the server clone.
+If you do not have a cards repository yet, follow the
+[cards repository guide](cards-repo.md).
 
 Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
 in GitHub. Set the resource owner to the cards repository's owner, select only
@@ -102,6 +42,15 @@ The container mounts the file read-only and supplies the token to Git for
 HTTPS requests to `github.com`. Do not put the token in `.env`, the remote
 URL, or the image.
 
+### Set up the cards checkout
+
+Optionally, create a `.env` file next to `compose.yaml` to override the defaults:
+
+```dotenv
+PORT=8000
+TZ=Europe/Amsterdam
+```
+
 Build the image:
 
 ```sh
@@ -125,16 +74,25 @@ docker compose run --rm recall git -C /cards remote set-url origin \
   https://github.com/jvanlier/total-recall-cards.git
 ```
 
-Then [start the service](#start-the-service). If you migrated from SSH, verify
-that it pulls successfully before revoking the old deploy key in GitHub and
-removing the old SSH secret files. Git pull failures appear on the deck-list
+### Start the service
+
+```sh
+docker compose up -d
+```
+
+It serves on `http://server:8000` by default. The health endpoint is `/healthz`.
+The app syncs with `git pull --ff-only`; push edits to GitHub instead of making
+local commits in the server clone. Git pull failures appear on the deck-list
 page and in the application logs.
+
+If you migrated from SSH, verify that the app pulls successfully before
+revoking the old deploy key in GitHub and removing the old SSH secret files.
 
 ## Backups
 
 `recall-data/reviews.db` holds the complete review history and is not in Git,
-so include it in the server's backups. Also back up `recall-cards/` if the server
-holds your only copy. To take a consistent database copy while the app is running:
+so include it in the server's backups. To take a consistent database copy
+while the app is running:
 
 ```sh
 docker compose exec recall python -c \

@@ -3,12 +3,12 @@
 Total Recall is a personal spaced repetition web app for reviewing markdown cards.
 See the [design document](docs/design.md) for the project plan and card format.
 The [deployment guide](docs/deployment.md) explains how to run the app on a
-home server with a directory of cards or optional Git sync. The
-[cards repository guide](docs/cards-repo.md) explains how to keep decks in Git.
+home server and sync cards from GitHub. The [cards repository guide](docs/cards-repo.md)
+explains how to set up that repository.
 
-## Run the web app
+## Run locally for development
 
-Start the server on the example cards, with git sync off:
+Start the server with the example cards and Git sync off:
 
 ```sh
 just serve

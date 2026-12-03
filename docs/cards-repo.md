@@ -1,6 +1,6 @@
 # Cards repository
 
-Cards can live in a separate, private Git repository. The example repository in
+For deployment, keep cards in a separate, private Git repository.
 [`examples/cards/`](../examples/cards/) is a starter template; copy it into your
 cards repository before adding your own decks.
 
@@ -8,10 +8,10 @@ cards repository before adding your own decks.
 
 Create a private GitHub repository for the cards. The repository is
 [`jvanlier/total-recall-cards`](https://github.com/jvanlier/total-recall-cards).
-If you want the server to pull updates, follow the
-[Git sync deployment steps](deployment.md#optional-git-sync).
+To give the server read access, follow the
+[GitHub authentication steps](deployment.md#set-up-github-authentication).
 
-Clone it over SSH and copy the starter kit:
+On your development machine, clone it over SSH and copy the starter kit:
 
 ```sh
 git clone git@github.com:jvanlier/total-recall-cards.git
@@ -50,5 +50,5 @@ git commit -m "cards: update Spanish vocabulary"
 git push
 ```
 
-If Git sync is enabled, the server pulls card edits. Review history lives in
-the app's SQLite database, not in this repository.
+The server pulls card edits. Review history lives in the app's SQLite
+database, not in this repository.

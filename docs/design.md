@@ -233,16 +233,15 @@ The app runs in Docker on a home server.
 - **Image:** a uv-based image with `git` and CA certificates installed. It
   runs as a non-root user.
 - **Volumes:**
-  - the cards directory, read-only unless using Git sync
+  - the cards repo clone, read-write for `git pull`
   - a data directory for the SQLite database, read-write
-  - the GitHub token file, read-only (Git sync only)
+  - the GitHub token file, read-only
 - **Environment:**
   - `RECALL_CARDS_DIR`: path to the cards directory
   - `PORT`: the port to serve on
   - `TZ`: timezone for the 04:00 day boundary
   - `RECALL_DB`: path to the SQLite database
-- **`compose.yaml`** is included. See the [deployment guide](deployment.md)
-  for both card sources.
+- **`compose.yaml`** is included. See the [deployment guide](deployment.md).
 
 ## Later
 
