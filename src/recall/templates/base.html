@@ -6,21 +6,22 @@
     <meta name="theme-color" content="#315c8c">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="manifest" href="{{ url_for('manifest') }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', path='icons/icon-192.png') }}">
-    <link rel="stylesheet" href="{{ url_for('static', path='katex.min.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+    {# Use paths so assets follow the browser's scheme behind a reverse proxy. #}
+    <link rel="manifest" href="{{ url_for('manifest').path }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', path='icons/icon-192.png').path }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='katex.min.css').path }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='app.css').path }}">
     <title>{% block title %}Total Recall{% endblock %}</title>
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="{{ url_for('deck_list') }}">Total Recall</a>
+      <a class="brand" href="{{ url_for('deck_list').path }}">Total Recall</a>
       {% block header_actions %}{% endblock %}
     </header>
     {% block content %}{% endblock %}
-    <script src="{{ url_for('static', path='htmx.min.js') }}"></script>
-    <script src="{{ url_for('static', path='katex.min.js') }}"></script>
-    <script src="{{ url_for('static', path='contrib/auto-render.min.js') }}"></script>
-    <script src="{{ url_for('static', path='app.js') }}"></script>
+    <script src="{{ url_for('static', path='htmx.min.js').path }}"></script>
+    <script src="{{ url_for('static', path='katex.min.js').path }}"></script>
+    <script src="{{ url_for('static', path='contrib/auto-render.min.js').path }}"></script>
+    <script src="{{ url_for('static', path='app.js').path }}"></script>
   </body>
 </html>
