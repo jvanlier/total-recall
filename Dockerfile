@@ -18,12 +18,12 @@ ARG PORT=8000
 ENV PATH="/app/.venv/bin:$PATH" \
     PORT=${PORT} \
     PYTHONUNBUFFERED=1 \
-    GIT_SSH_COMMAND="ssh -i /run/secrets/deploy_key -o UserKnownHostsFile=/run/secrets/known_hosts -o StrictHostKeyChecking=yes"
+    GIT_TERMINAL_PROMPT=0
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+        ca-certificates \
         git \
-        openssh-client \
         tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 --shell /usr/sbin/nologin recall

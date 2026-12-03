@@ -1,15 +1,15 @@
 # Cards repository
 
-Total Recall keeps cards and review history in a separate, private Git repository.
-The example repository in [`examples/cards/`](../examples/cards/) is a starter
-template; copy it into your cards repository before adding your own decks.
+Cards can live in a separate, private Git repository. The example repository in
+[`examples/cards/`](../examples/cards/) is a starter template; copy it into your
+cards repository before adding your own decks.
 
 ## Create the repository
 
 Create a private GitHub repository for the cards. The repository is
 [`jvanlier/total-recall-cards`](https://github.com/jvanlier/total-recall-cards).
-If you start from scratch, give the app's server read access to the
-repository with a deploy key under **Settings → Deploy keys**.
+If you want the server to pull updates, follow the
+[Git sync deployment steps](deployment.md#optional-git-sync).
 
 Clone it over SSH and copy the starter kit:
 
@@ -50,5 +50,5 @@ git commit -m "cards: update Spanish vocabulary"
 git push
 ```
 
-The server pulls card edits. Review history lives in the app's SQLite
-database, not in this repository.
+If Git sync is enabled, the server pulls card edits. Review history lives in
+the app's SQLite database, not in this repository.

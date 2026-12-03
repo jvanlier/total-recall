@@ -99,7 +99,7 @@ Why a log:
 
 Why SQLite instead of committing a log to git: each review is a durable
 transaction (WAL, `synchronous = FULL`), with no commit, rebase, or push on
-the review path, and the server's deploy key can be read-only. The cost is
+the review path, and the server's GitHub token can be read-only. The cost is
 that the database file must be backed up separately.
 
 Undo deletes the last row recorded by the running process.
@@ -134,10 +134,11 @@ old-to-new card IDs.
 
 ## Git sync
 
-The app shells out to the `git` CLI over SSH, using a read-only deploy key.
-At startup and when the deck list loads (at most once a minute), it runs
-`git pull --ff-only`, then re-parses the decks. Re-parsing is cheap. Failures
-are shown as a warning and retried on the next deck load.
+When Git sync is enabled, the app shells out to the `git` CLI. The Docker
+setup pulls from GitHub over HTTPS with a read-only fine-grained personal
+access token. At startup and when the deck list loads (at most once a minute),
+it runs `git pull --ff-only`, then re-parses the decks. Re-parsing is cheap.
+Failures are shown as a warning on the deck list.
 
 ## Web UI
 
@@ -229,18 +230,19 @@ cards repo references it over SSH. The markdownlint settings are in
 
 The app runs in Docker on a home server.
 
-- **Image:** a uv-based image with `git` and `openssh-client` installed. It
+- **Image:** a uv-based image with `git` and CA certificates installed. It
   runs as a non-root user.
 - **Volumes:**
-  - the cards repo clone, read-write (for `git pull`)
+  - the cards directory, read-only unless using Git sync
   - a data directory for the SQLite database, read-write
-  - the deploy key and `known_hosts`, read-only
+  - the GitHub token file, read-only (Git sync only)
 - **Environment:**
-  - `RECALL_CARDS_DIR`: path to the cards repo clone
+  - `RECALL_CARDS_DIR`: path to the cards directory
   - `PORT`: the port to serve on
   - `TZ`: timezone for the 04:00 day boundary
   - `RECALL_DB`: path to the SQLite database
-- **`compose.yaml`** is included.
+- **`compose.yaml`** is included. See the [deployment guide](deployment.md)
+  for both card sources.
 
 ## Later
 
@@ -255,7 +257,7 @@ The app runs in Docker on a home server.
 - **Storing derived card state (due, stability) instead of reviews:** it
   would go stale whenever FSRS parameters change. We store reviews and replay.
 - **Committing the review log to git:** it put commits, rebases, and pushes
-  on the review path and needed a write-capable deploy key. We use SQLite.
+  on the review path and needed write access to the cards repo. We use SQLite.
 - **Obsidian compatibility:** you edit in nvim, so we only borrow the
   plugin's syntax.
 - **Blank-line-terminated cards:** no multi-paragraph answers, and they
