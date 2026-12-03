@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloze color mockups</title>
+  <link rel="stylesheet" href="../src/recall/static/app.css">
+  <style>
+    .mockups { display: grid; gap: 1.5rem; }
+    .option { border: 1px solid var(--border); border-radius: .7rem; overflow: hidden; }
+    .option-header { padding: 1rem 1.25rem; background: var(--surface-muted); }
+    .option-header h2 { margin: 0; font-size: 1.1rem; }
+    .option-header p { margin: .25rem 0 0; color: var(--muted); font-size: .9rem; }
+    .previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .preview { padding: 1.25rem; color: #18212b; background: #f7f8fa; }
+    .preview.dark { color: #edf2f7; background: #12161b; }
+    .preview-label { margin: 0 0 .75rem; font-size: .8rem; font-weight: 700; opacity: .7; text-transform: uppercase; }
+    .preview .card-content { color: inherit; background: #fff; border-color: #cbd3dc; }
+    .preview.dark .card-content { background: #1b222a; border-color: #465361; }
+    .preview .card-content + .card-content { margin-top: .75rem; }
+    .preview .cloze { background: #edf1f5; }
+    .preview.dark .cloze { background: #27313b; }
+    .preview mark { padding: .1rem .25rem; border-radius: .25rem; color: inherit; }
+    .blue mark { background: #dceaf8; color: #23476f; }
+    .blue .dark mark { background: #29445f; color: #d9eaff; }
+    .green mark { background: #dcefe4; color: #23583d; }
+    .green .dark mark { background: #284a39; color: #d5f3df; }
+    .underline mark { padding: 0 .1rem; border-radius: 0; background: transparent; color: #23476f; border-bottom: 2px solid #6c9bca; }
+    .underline .dark mark { color: #d9eaff; border-color: #8eb9ef; }
+    @media (max-width: 600px) { .previews { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="site-header"><span class="brand">Total Recall</span></header>
+  <main class="page">
+    <h1>Cloze color mockups</h1>
+    <p>Three options for the revealed answer, shown in light and dark mode.</p>
+    <div class="mockups">
+      <section class="option blue">
+        <div class="option-header"><h2>1. Soft blue</h2><p>A gentle highlight that matches the app’s blue accents.</p></div>
+        <div class="previews">
+          <div class="preview"><p class="preview-label">Light</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+          <div class="preview dark"><p class="preview-label">Dark</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+        </div>
+      </section>
+      <section class="option green">
+        <div class="option-header"><h2>2. Soft green</h2><p>A calm, distinct highlight for the revealed answer.</p></div>
+        <div class="previews">
+          <div class="preview"><p class="preview-label">Light</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+          <div class="preview dark"><p class="preview-label">Dark</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+        </div>
+      </section>
+      <section class="option underline">
+        <div class="option-header"><h2>3. Blue underline</h2><p>A lighter treatment that keeps the focus on the text.</p></div>
+        <div class="previews">
+          <div class="preview"><p class="preview-label">Light</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+          <div class="preview dark"><p class="preview-label">Dark</p><div class="card-content"><p>The capital of France is <span class="cloze">[city]</span>.</p></div><div class="card-content"><p>The capital of France is <mark class="cloze-answer">Paris</mark>.</p></div></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
