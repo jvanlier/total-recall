@@ -1,17 +1,17 @@
 # Cards repository
 
-Total Recall keeps cards and review history in a separate, private Git repository.
-The example repository in [`examples/cards/`](../examples/cards/) is a starter
-template; copy it into your cards repository before adding your own decks.
+For deployment, keep cards in a separate, private Git repository.
+[`examples/cards/`](../examples/cards/) is a starter template; copy it into your
+cards repository before adding your own decks.
 
 ## Create the repository
 
 Create a private GitHub repository for the cards. The repository is
 [`jvanlier/total-recall-cards`](https://github.com/jvanlier/total-recall-cards).
-If you start from scratch, give the app's server read access to the
-repository with a deploy key under **Settings → Deploy keys**.
+To give the server read access, follow the
+[GitHub authentication steps](deployment.md#set-up-github-authentication).
 
-Clone it over SSH and copy the starter kit:
+On your development machine, clone it over SSH and copy the starter kit:
 
 ```sh
 git clone git@github.com:jvanlier/total-recall-cards.git

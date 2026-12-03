@@ -37,6 +37,20 @@ def test_deck_list_counts_and_healthz(tmp_path: Path) -> None:
     assert ">1</strong> new" in response.text
 
 
+def test_links_stay_on_browser_origin_behind_reverse_proxy(tmp_path: Path) -> None:
+    # The proxy serves HTTPS to the browser but forwards to the app over HTTP.
+    with TestClient(app_for(tmp_path), base_url="http://recall:8000") as client:
+        decks = client.get("/")
+        review = client.get("/review")
+        assert client.get("/static/app.css").status_code == 200
+
+    assert 'href="/static/app.css"' in decks.text
+    assert 'href="/manifest.webmanifest"' in decks.text
+    assert 'src="/static/htmx.min.js"' in decks.text
+    assert 'hx-post="/review/rate"' in review.text
+    assert "http://recall:8000" not in decks.text + review.text
+
+
 def test_browse_renders_fixture_cards_including_hidden_cards(tmp_path: Path) -> None:
     cards_dir = Path(__file__).parents[1] / "examples" / "cards"
     with TestClient(create_app(Settings(cards_dir, git_sync=False, db_path=tmp_path / "reviews.db"))) as client:

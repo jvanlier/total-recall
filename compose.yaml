@@ -15,5 +15,9 @@ services:
     volumes:
       - ./recall-cards:/cards:rw
       - ./recall-data:/data:rw
-      - ${DEPLOY_KEY_PATH:-./secrets/deploy_key}:/run/secrets/deploy_key:ro
-      - ${KNOWN_HOSTS_PATH:-./secrets/known_hosts}:/run/secrets/known_hosts:ro
+      - type: bind
+        source: ${GITHUB_PAT_PATH:-./secrets/github_pat}
+        target: /run/secrets/github_pat
+        read_only: true
+        bind:
+          create_host_path: false

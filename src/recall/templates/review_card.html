@@ -11,7 +11,7 @@
 
   <div class="ratings" data-ratings hidden>
     <p class="rating-label">How well did you remember it?</p>
-    <form class="rating-form" hx-post="{{ url_for('rate') }}" hx-target="#review-card" hx-swap="outerHTML">
+    <form class="rating-form" hx-post="{{ url_for('rate').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="card" value="{{ card.id }}">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <input type="hidden" name="ms" value="0" data-elapsed>
@@ -24,11 +24,11 @@
   </div>
 
   <div class="review-actions">
-    <form hx-post="{{ url_for('undo') }}" hx-target="#review-card" hx-swap="outerHTML">
+    <form hx-post="{{ url_for('undo').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit" data-undo>Undo</button>
     </form>
-    <form hx-post="{{ url_for('done') }}" hx-target="#review-card" hx-swap="outerHTML">
+    <form hx-post="{{ url_for('done').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit">Done</button>
     </form>

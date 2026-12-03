@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Review · Total Recall{% endblock %}
 {% block header_actions %}
-<a class="header-link" href="{{ url_for('deck_list') }}">Decks</a>
+<a class="header-link" href="{{ url_for('deck_list').path }}">Decks</a>
 {% endblock %}
 {% block content %}
 <main class="page review-page">
   <div class="review-heading">
-    <a class="back-link" href="{{ url_for('deck_list') }}">← Decks</a>
+    <a class="back-link" href="{{ url_for('deck_list').path }}">← Decks</a>
     <span id="session-count" class="session-count" data-session-count>{{ session.reviewed }} reviewed</span>
   </div>
   {% include "review_card.html" %}
