@@ -224,20 +224,20 @@ class Scheduler:
             reviews = None
         self.log = log
         self.config = config or SchedulerConfig()
-        self._fsrs = self._make_fsrs(enable_fuzzing=True)
-        self._preview_fsrs = self._make_fsrs(enable_fuzzing=False)
+        self._fsrs = self._make_fsrs()
         self._parse_result: ParseResult | None = None
         self._cards: list[Card] = []
         self._cards_by_id: dict[str, Card] = {}
         self._reviews: list[Review] = []
         self._reviews_by_card: dict[str, list[Review]] = {}
         self._states: dict[str, FsrsCard] = {}
+        self._preview_fsrs = self._make_fsrs(enable_fuzzing=False)
         if parse_result is not None:
             if reviews is None:
                 reviews = log.read() if log is not None else ()
             self.reload(parse_result, reviews)
 
-    def _make_fsrs(self, *, enable_fuzzing: bool) -> FsrsScheduler:
+    def _make_fsrs(self, *, enable_fuzzing: bool = True) -> FsrsScheduler:
         if self.config.parameters is None:
             return FsrsScheduler(
                 desired_retention=self.config.desired_retention,
