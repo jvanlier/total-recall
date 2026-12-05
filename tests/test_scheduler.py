@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from recall.parser import load_repo
-from recall.scheduler import Scheduler, SchedulerConfig, _day_bounds, load_config
+from recall.scheduler import DeckCounts, Scheduler, SchedulerConfig, _day_bounds, load_config
 from recall.store import Review, ReviewStore
 
 NOW = datetime(2026, 6, 10, 12, tzinfo=UTC)
@@ -43,9 +43,12 @@ def test_unknown_reviews_are_ignored(tmp_path: Path) -> None:
     assert scheduler.next_card("all", NOW) is not None
 
 
-def test_new_card_limit_is_global_across_decks(tmp_path: Path) -> None:
-    (tmp_path / "A.md").write_text("one::1\n", encoding="utf-8")
-    (tmp_path / "B.md").write_text("two::2\n", encoding="utf-8")
+def test_new_card_limit_is_per_leaf_deck(tmp_path: Path) -> None:
+    folder = tmp_path / "Folder"
+    folder.mkdir()
+    (folder / "A.md").write_text("one::1\ntwo::2\n", encoding="utf-8")
+    (folder / "B.md").write_text("three::3\n", encoding="utf-8")
+    (tmp_path / "C.md").write_text("four::4\n", encoding="utf-8")
     result = load_repo(tmp_path)
     log = ReviewStore(tmp_path / "reviews.db")
     scheduler = Scheduler(
@@ -54,11 +57,20 @@ def test_new_card_limit_is_global_across_decks(tmp_path: Path) -> None:
         config=SchedulerConfig(new_per_day=1),
     )
 
-    first = scheduler.next_card("all", NOW)
-    assert first is not None and first.id is not None
-    scheduler.record(first.id, 3, 100, NOW)
+    assert SchedulerConfig().new_per_day == 10
+    assert scheduler.counts("Folder", NOW) == DeckCounts(0, 2, 3)
+    assert scheduler.counts("all", NOW) == DeckCounts(0, 3, 4)
 
-    assert scheduler.counts("B", NOW) == (0, 0)
+    first = scheduler.next_card("Folder/A", NOW)
+    assert first is not None and first.id is not None
+    scheduler.record(first.id, 4, 100, NOW)
+
+    assert scheduler.counts("Folder/A", NOW) == DeckCounts(0, 0, 1)
+    assert scheduler.counts("Folder/B", NOW) == DeckCounts(0, 1, 1)
+    assert scheduler.counts("Folder", NOW) == DeckCounts(0, 1, 2)
+    assert scheduler.counts("all", NOW) == DeckCounts(0, 2, 3)
+    next_card = scheduler.next_card("Folder", NOW)
+    assert next_card is not None and next_card.deck == "Folder/B"
 
 
 def test_day_boundary_uses_four_am(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,8 +80,8 @@ def test_day_boundary_uses_four_am(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     reviews = [Review(first.id, datetime(2026, 6, 10, 3, 59, tzinfo=UTC), 3, 1)]
     scheduler = Scheduler(result, reviews, config=SchedulerConfig(new_per_day=1))
 
-    assert scheduler.counts("all", datetime(2026, 6, 10, 3, 59, tzinfo=UTC))[1] == 0
-    assert scheduler.counts("all", datetime(2026, 6, 10, 4, tzinfo=UTC))[1] == 1
+    assert scheduler.counts("all", datetime(2026, 6, 10, 3, 59, tzinfo=UTC)).new == 0
+    assert scheduler.counts("all", datetime(2026, 6, 10, 4, tzinfo=UTC)).new == 1
     assert second.id != first.id
 
 
@@ -203,7 +215,7 @@ def test_learn_ahead_card_is_counted_in_due(tmp_path: Path) -> None:
 
     scheduler.record(card.id, 1, 100, NOW)
 
-    assert scheduler.counts("all", NOW) == (1, 0)
+    assert scheduler.counts("all", NOW) == DeckCounts(1, 0, 0)
     assert scheduler.next_card("all", NOW) == card
 
 
@@ -220,7 +232,7 @@ def test_learning_card_beyond_learn_ahead_is_excluded_from_due_and_next_card(tmp
 
     scheduler.record(card.id, 1, 100, NOW)
 
-    assert scheduler.counts("all", NOW) == (0, 0)
+    assert scheduler.counts("all", NOW) == DeckCounts(0, 0, 0)
     assert scheduler.next_card("all", NOW) is None
 
 
@@ -238,14 +250,14 @@ def test_counts_zero_matches_next_card_none_invariant(tmp_path: Path) -> None:
     scheduler.record(first.id, 1, 100, NOW)
     second = scheduler.next_card("all", NOW)
     assert second is not None and second.id is not None and second.id != first.id
-    assert scheduler.counts("all", NOW) == (1, 1)
+    assert scheduler.counts("all", NOW) == DeckCounts(1, 1, 1)
 
     # Graduate second card with Easy; only future_learning card remains.
     scheduler.record(second.id, 4, 100, NOW)
-    assert scheduler.counts("all", NOW) == (1, 0)
+    assert scheduler.counts("all", NOW) == DeckCounts(1, 0, 0)
     assert scheduler.next_card("all", NOW) == first
 
     # Graduate first card with Easy; queue is now empty.
     scheduler.record(first.id, 4, 100, NOW)
-    assert scheduler.counts("all", NOW) == (0, 0)
+    assert scheduler.counts("all", NOW) == DeckCounts(0, 0, 0)
     assert scheduler.next_card("all", NOW) is None

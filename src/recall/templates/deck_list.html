@@ -27,7 +27,7 @@
           <span class="deck-name">{{ item.name }}</span>
           {% if item.kind == 'folder' %}<span class="folder-label">folder</span>{% endif %}
         </span>
-        <span class="deck-counts"><strong>{{ item.due }}</strong> due · <strong>{{ item.new }}</strong> new</span>
+        <span class="deck-counts"><strong>{{ item.due }}</strong> due · <strong>{{ item.new }}</strong>{% if item.new_total > item.new %} ({{ item.new_total }}){% endif %} new</span>
       </a>
       <a class="deck-browse" href="/browse/{{ item.path|urlencode }}" aria-label="Browse {{ item.name }}">Browse</a>
     </div>

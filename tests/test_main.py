@@ -37,6 +37,23 @@ def test_deck_list_counts_and_healthz(tmp_path: Path) -> None:
     assert ">1</strong> new" in response.text
 
 
+def test_deck_list_shows_available_and_total_new_cards(tmp_path: Path) -> None:
+    def deck_source(size: int) -> str:
+        return "".join(f"Question {size}-{index}::Answer\n" for index in range(size))
+
+    app = app_for(tmp_path, deck_source(33))
+    folder = tmp_path / "Folder"
+    folder.mkdir()
+    (folder / "Small.md").write_text(deck_source(5), encoding="utf-8")
+    (folder / "Large.md").write_text(deck_source(12), encoding="utf-8")
+    with TestClient(app) as client:
+        response = client.get("/")
+
+    assert ">10</strong> (33) new" in response.text
+    assert ">5</strong> new" in response.text
+    assert ">15</strong> (17) new" in response.text
+
+
 def test_links_stay_on_browser_origin_behind_reverse_proxy(tmp_path: Path) -> None:
     # The proxy serves HTTPS to the browser but forwards to the app over HTTP.
     with TestClient(app_for(tmp_path), base_url="http://recall:8000") as client:
