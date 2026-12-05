@@ -1,7 +1,9 @@
 """Tests for FSRS replay and review queue selection."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from random import Random
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -113,6 +115,41 @@ def test_reversible_sibling_is_buried_but_learning_card_returns(tmp_path: Path) 
 
     assert scheduler.next_card("all", NOW + timedelta(minutes=2)) == first
     assert scheduler.next_card("all", NOW + timedelta(minutes=2)) != sibling
+
+
+def test_queue_priority_keeps_learning_steps_in_due_order(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "".join(f"card {index}::answer\n" for index in range(6)))
+    due_later, due_first, review, new, future_later, future_first = result.cards
+    reviews = [
+        Review(due_later.id, NOW - timedelta(minutes=10), 1, 0),
+        Review(due_first.id, NOW - timedelta(minutes=11), 1, 0),
+        Review(review.id, NOW - timedelta(days=100), 4, 0),
+        Review(future_later.id, NOW - timedelta(minutes=1), 1, 0),
+        Review(future_first.id, NOW - timedelta(minutes=2), 1, 0),
+    ]
+    scheduler = Scheduler(result, reviews, config=SchedulerConfig(learning_steps=(timedelta(minutes=10),)))
+
+    remaining = list(result.cards)
+    for expected in [due_first, due_later, review, new, future_first, future_later]:
+        assert scheduler.next_card("all", NOW) == expected
+        remaining.remove(expected)
+        scheduler.reload(replace(result, cards=remaining), reviews)
+
+
+def test_due_reviews_are_shuffled_and_new_draws_use_full_pool(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "".join(f"card {index}::answer\n" for index in range(5)))
+    for reviews in ([], [Review(card.id, NOW - timedelta(days=100), 4, 0) for card in result.cards]):
+        scheduler = Scheduler(result, reviews, config=SchedulerConfig(new_per_day=1))
+        scheduler._queue_rng = Random(42)
+        queue_seed = scheduler._queue_rng.getstate()
+        scheduler.counts("all", NOW)
+        assert scheduler._queue_rng.getstate() == queue_seed
+        drawn = set()
+        for _ in range(30):
+            card = scheduler.next_card("all", NOW)
+            assert card is not None
+            drawn.add(card.id)
+        assert drawn == {card.id for card in result.cards}
 
 
 def test_record_matches_state_after_reloading_log(tmp_path: Path) -> None:

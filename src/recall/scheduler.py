@@ -233,6 +233,7 @@ class Scheduler:
         self.log = log
         self.config = config or SchedulerConfig()
         self._fsrs = self._make_fsrs()
+        self._queue_rng = random.Random()
         self._parse_result: ParseResult | None = None
         self._cards: list[Card] = []
         self._cards_by_id: dict[str, Card] = {}
@@ -320,6 +321,8 @@ class Scheduler:
         self,
         scope: str | Path | None,
         now: datetime,
+        *,
+        order: bool,
     ) -> tuple[list[Card], list[Card], list[Card], list[Card], int]:
         now_utc = _utc(now)
         day_start, day_end = _day_bounds(now, self.config.day_start_hour)
@@ -365,21 +368,24 @@ class Scheduler:
         new: list[Card] = []
         for deck, unseen in unseen_by_deck.items():
             available = max(0, self.config.new_per_day - introduced_today[deck])
+            if order and available:
+                self._queue_rng.shuffle(unseen)
             new.extend(unseen[:available])
 
         def due_key(card: Card) -> tuple[datetime, str, int, str]:
             assert card.id is not None
             return (self._states[card.id].due, *_card_sort_key(card))
 
-        learning.sort(key=due_key)
-        future_learning.sort(key=due_key)
-        review.sort(key=due_key)
-        new.sort(key=_card_sort_key)
+        if order:
+            learning.sort(key=due_key)
+            future_learning.sort(key=due_key)
+            self._queue_rng.shuffle(review)
+            self._queue_rng.shuffle(new)
         return learning, review, new, future_learning, new_total
 
     def next_card(self, scope: str | Path | None, now: datetime) -> Card | None:
         """Return the next card for *scope*, or ``None`` when its queue is empty."""
-        learning, review, new, future_learning, _ = self._queue_parts(scope, now)
+        learning, review, new, future_learning, _ = self._queue_parts(scope, now, order=True)
         if learning:
             return learning[0]
         if review:
@@ -390,7 +396,7 @@ class Scheduler:
 
     def counts(self, scope: str | Path | None, now: datetime) -> DeckCounts:
         """Count due, available new, and total unseen cards in *scope*."""
-        learning, review, new, future_learning, new_total = self._queue_parts(scope, now)
+        learning, review, new, future_learning, new_total = self._queue_parts(scope, now, order=False)
         return DeckCounts(len(learning) + len(review) + len(future_learning), len(new), new_total)
 
     def record(self, card_id: str, rating: int, ms: int, now: datetime) -> Card:
