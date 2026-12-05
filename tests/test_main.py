@@ -163,6 +163,26 @@ def test_suspending_requires_note_and_current_presentation(tmp_path: Path) -> No
     assert [(item.card_id, item.note) for item in log.list_suspended()] == [(presented[1], "Fix it")]
 
 
+def test_deck_list_loads_suspended_ids_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = app_for(tmp_path)
+    folder = tmp_path / "Folder"
+    folder.mkdir()
+    (folder / "Other.md").write_text("Other::Other answer\n", encoding="utf-8")
+    log = app.state.recall.log
+    read_ids = log.suspended_ids
+    calls = 0
+
+    def suspended_ids() -> set[str]:
+        nonlocal calls
+        calls += 1
+        return read_ids()
+
+    monkeypatch.setattr(log, "suspended_ids", suspended_ids)
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 200
+    assert calls == 1
+
+
 def test_active_suspension_banner_listing_and_unsuspend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = app_for(tmp_path)
     card = load_repo(tmp_path).cards[0]

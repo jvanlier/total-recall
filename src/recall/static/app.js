@@ -91,8 +91,18 @@
     if (open) form.elements.note.focus();
     else {
       form.reset();
+      form.elements.note.setCustomValidity("");
       button.focus();
     }
+  });
+
+  document.addEventListener("input", (event) => {
+    const note = event.target;
+    if (note.id === "suspend-note") note.setCustomValidity(note.value.trim() ? "" : "Enter a suspension note.");
+  });
+
+  document.addEventListener("htmx:validation:failed", (event) => {
+    if (event.target.id === "suspend-note") event.target.reportValidity();
   });
 
   document.addEventListener("htmx:configRequest", (event) => {

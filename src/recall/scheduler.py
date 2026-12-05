@@ -323,6 +323,7 @@ class Scheduler:
         now: datetime,
         *,
         order: bool,
+        suspended_ids: set[str] | None = None,
     ) -> tuple[list[Card], list[Card], list[Card], list[Card], int]:
         now_utc = _utc(now)
         day_start, day_end = _day_bounds(now, self.config.day_start_hour)
@@ -343,7 +344,8 @@ class Scheduler:
         new_total = 0
         future_learning: list[Card] = []
         learning_cutoff = now_utc + timedelta(minutes=self.config.learn_ahead_minutes)
-        suspended_ids = self.log.suspended_ids() if self.log is not None else set()
+        if suspended_ids is None:
+            suspended_ids = self.log.suspended_ids() if self.log is not None else set()
         for card in self._cards:
             if card.id is None or not self._in_scope(card, scope):
                 continue
@@ -395,9 +397,11 @@ class Scheduler:
             return new[0]
         return future_learning[0] if future_learning else None
 
-    def counts(self, scope: str | Path | None, now: datetime) -> DeckCounts:
+    def counts(self, scope: str | Path | None, now: datetime, *, suspended_ids: set[str] | None = None) -> DeckCounts:
         """Count due, available new, and total unseen cards in *scope*."""
-        learning, review, new, future_learning, new_total = self._queue_parts(scope, now, order=False)
+        learning, review, new, future_learning, new_total = self._queue_parts(
+            scope, now, order=False, suspended_ids=suspended_ids
+        )
         return DeckCounts(len(learning) + len(review) + len(future_learning), len(new), new_total)
 
     def record(self, card_id: str, rating: int, ms: int, now: datetime) -> Card:

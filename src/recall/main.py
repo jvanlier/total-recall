@@ -284,7 +284,9 @@ def _set_session_cookie(response, token: str, new: bool) -> None:
         )
 
 
-def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) -> list[DeckNode]:
+def _tree_nodes(
+    scheduler: Scheduler, parse_result: ParseResult, now: datetime, suspended_ids: set[str]
+) -> list[DeckNode]:
     roots: list[DeckNode] = []
     by_path: dict[str, DeckNode] = {}
     for deck in parse_result.decks:
@@ -295,7 +297,7 @@ def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) 
             node = by_path.get(path)
             if node is None:
                 kind = "deck" if index == len(parts) - 1 else "folder"
-                counts = scheduler.counts(path, now)
+                counts = scheduler.counts(path, now, suspended_ids=suspended_ids)
                 node = DeckNode(name, path, kind, counts.due, counts.new, counts.new_total)
                 by_path[path] = node
                 parent_children.append(node)
@@ -611,7 +613,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
                 request=request,
                 name="deck_list.html",
                 context={
-                    "tree": _tree_nodes(state.scheduler, state.parse_result, now),
+                    "tree": _tree_nodes(state.scheduler, state.parse_result, now, suspended_ids),
                     "suspended_count": suspended_count,
                     "warnings": state.warnings,
                 },
@@ -735,8 +737,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             state.log.suspend(card_id, note, now)
             card = state.scheduler.next_card(scope, now)
             _present(session, card)
-
-        response = _review_response(request, templates, state, session, card, now)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
