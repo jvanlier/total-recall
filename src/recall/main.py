@@ -425,7 +425,7 @@ def _fragment_context(state: AppState, session: ReviewSession, card: Card | None
         "session": session,
         "presentation_token": session.presentation_token,
         "pending": state.pending_reviews > 0,
-        "intervals": _rating_intervals(state, card),
+        "intervals": _rating_intervals(state, card) if card else {},
     }
 
 
