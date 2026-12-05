@@ -13,7 +13,7 @@ import warnings as pywarnings
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, quote
 
@@ -465,7 +465,30 @@ def _fragment_context(state: AppState, session: ReviewSession, card: Card | None
         **_review_history_context(state, card),
         "presentation_token": session.presentation_token,
         "pending": state.pending_reviews > 0,
+        "intervals": _rating_intervals(state, card) if card else {},
     }
+
+
+def _format_interval(interval: timedelta) -> str:
+    minutes = interval.total_seconds() / 60
+    if minutes < 1:
+        return "<1m"
+    if minutes < 60:
+        return f"{int(minutes)}m"
+    if minutes < 24 * 60:
+        return f"{int(minutes / 60)}h"
+    days = minutes / (24 * 60)
+    if days < 30:
+        return f"{int(days)}d"
+    if days < 365:
+        return f"{round(days / 30, 1):g}mo"
+    return f"{round(days / 365, 1):g}y"
+
+
+def _rating_intervals(state: AppState, card: Card) -> dict[int, str]:
+    assert state.scheduler is not None and card.id is not None
+    previews = state.scheduler.preview_intervals(card.id, datetime.now(UTC))
+    return {rating: _format_interval(interval) for rating, interval in previews.items()}
 
 
 async def _request_payload(request: Request) -> dict[str, object]:

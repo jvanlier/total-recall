@@ -286,6 +286,16 @@ def test_stale_rating_is_rejected_and_new_session_resets_count(tmp_path: Path) -
     assert "0 reviewed" in response.text
 
 
+def test_review_page_shows_intervals_on_all_rating_buttons(tmp_path: Path) -> None:
+    with TestClient(app_for(tmp_path)) as client:
+        response = client.get("/review/Deck")
+
+    buttons = re.findall(r'<span>(\w+)</span>\s+<small class="rating-interval">([^<]+)</small>', response.text)
+    assert [label for label, _ in buttons] == ["Again", "Hard", "Good", "Easy"]
+    assert dict(buttons)["Again"] == "1m"
+    assert dict(buttons)["Good"] == "10m"
+
+
 def test_undo_removes_last_review_and_shows_card_again(tmp_path: Path) -> None:
     app = app_for(tmp_path)
     card = load_repo(tmp_path).cards[0]
