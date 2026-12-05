@@ -188,3 +188,64 @@ def test_config_parses_durations_and_parameters(tmp_path: Path) -> None:
     assert config.new_per_day == 7
     assert config.day_start_hour == 3
     assert config.learn_ahead_minutes == 5
+
+
+def test_learn_ahead_card_is_counted_in_due(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "one::1\n")
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(
+        result,
+        log=log,
+        config=SchedulerConfig(learning_steps=(timedelta(minutes=10),), learn_ahead_minutes=20),
+    )
+    card = scheduler.next_card("all", NOW)
+    assert card is not None and card.id is not None
+
+    scheduler.record(card.id, 1, 100, NOW)
+
+    assert scheduler.counts("all", NOW) == (1, 0)
+    assert scheduler.next_card("all", NOW) == card
+
+
+def test_learning_card_beyond_learn_ahead_is_excluded_from_due_and_next_card(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "one::1\n")
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(
+        result,
+        log=log,
+        config=SchedulerConfig(learning_steps=(timedelta(minutes=30),), learn_ahead_minutes=20),
+    )
+    card = scheduler.next_card("all", NOW)
+    assert card is not None and card.id is not None
+
+    scheduler.record(card.id, 1, 100, NOW)
+
+    assert scheduler.counts("all", NOW) == (0, 0)
+    assert scheduler.next_card("all", NOW) is None
+
+
+def test_counts_zero_matches_next_card_none_invariant(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "one::1\ntwo::2\n")
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(
+        result,
+        log=log,
+        config=SchedulerConfig(learning_steps=(timedelta(minutes=10),), learn_ahead_minutes=20),
+    )
+    first = scheduler.next_card("all", NOW)
+    assert first is not None and first.id is not None
+    # Put first card in future_learning; second card is still new and should be served before future_learning.
+    scheduler.record(first.id, 1, 100, NOW)
+    second = scheduler.next_card("all", NOW)
+    assert second is not None and second.id is not None and second.id != first.id
+    assert scheduler.counts("all", NOW) == (1, 1)
+
+    # Graduate second card with Easy; only future_learning card remains.
+    scheduler.record(second.id, 4, 100, NOW)
+    assert scheduler.counts("all", NOW) == (1, 0)
+    assert scheduler.next_card("all", NOW) == first
+
+    # Graduate first card with Easy; queue is now empty.
+    scheduler.record(first.id, 4, 100, NOW)
+    assert scheduler.counts("all", NOW) == (0, 0)
+    assert scheduler.next_card("all", NOW) is None

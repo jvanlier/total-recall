@@ -382,8 +382,8 @@ class Scheduler:
 
     def counts(self, scope: str | Path | None, now: datetime) -> tuple[int, int]:
         """Return the number of due and available new cards in *scope*."""
-        learning, review, new, _ = self._queue_parts(scope, now)
-        return len(learning) + len(review), len(new)
+        learning, review, new, future_learning = self._queue_parts(scope, now)
+        return len(learning) + len(review) + len(future_learning), len(new)
 
     def record(self, card_id: str, rating: int, ms: int, now: datetime) -> Card:
         """Append a review and update the reviewed card's in-memory state."""
