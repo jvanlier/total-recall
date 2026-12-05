@@ -233,6 +233,7 @@ class Scheduler:
         self.log = log
         self.config = config or SchedulerConfig()
         self._fsrs = self._make_fsrs()
+        self._queue_rng = random.Random()
         self._parse_result: ParseResult | None = None
         self._cards: list[Card] = []
         self._cards_by_id: dict[str, Card] = {}
@@ -365,7 +366,9 @@ class Scheduler:
         new: list[Card] = []
         for deck, unseen in unseen_by_deck.items():
             available = max(0, self.config.new_per_day - introduced_today[deck])
-            new.extend(unseen[:available])
+            if available:
+                self._queue_rng.shuffle(unseen)
+                new.extend(unseen[:available])
 
         def due_key(card: Card) -> tuple[datetime, str, int, str]:
             assert card.id is not None
@@ -373,8 +376,8 @@ class Scheduler:
 
         learning.sort(key=due_key)
         future_learning.sort(key=due_key)
-        review.sort(key=due_key)
-        new.sort(key=_card_sort_key)
+        self._queue_rng.shuffle(review)
+        self._queue_rng.shuffle(new)
         return learning, review, new, future_learning, new_total
 
     def next_card(self, scope: str | Path | None, now: datetime) -> Card | None:
