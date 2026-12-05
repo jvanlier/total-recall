@@ -136,6 +136,7 @@ class DeckNode:
     kind: str
     due: int
     new: int
+    new_total: int
     children: list[DeckNode] = field(default_factory=list)
 
 
@@ -294,8 +295,8 @@ def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) 
             node = by_path.get(path)
             if node is None:
                 kind = "deck" if index == len(parts) - 1 else "folder"
-                due, new = scheduler.counts(path, now)
-                node = DeckNode(name, path, kind, due, new)
+                counts = scheduler.counts(path, now)
+                node = DeckNode(name, path, kind, counts.due, counts.new, counts.new_total)
                 by_path[path] = node
                 parent_children.append(node)
                 parent_children.sort(key=lambda item: (item.kind != "folder", item.name.casefold()))

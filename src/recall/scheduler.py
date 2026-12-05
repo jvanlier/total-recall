@@ -9,6 +9,7 @@ import random
 import re
 import tomllib
 import warnings
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
@@ -45,9 +46,16 @@ class SchedulerConfig:
     parameters: tuple[float, ...] | None = None
     learning_steps: tuple[timedelta, ...] = _DEFAULT_LEARNING_STEPS
     relearning_steps: tuple[timedelta, ...] = _DEFAULT_RELEARNING_STEPS
-    new_per_day: int = 20
+    new_per_day: int = 10
     day_start_hour: int = 4
     learn_ahead_minutes: int = 20
+
+
+@dataclass(frozen=True, slots=True)
+class DeckCounts:
+    due: int
+    new: int
+    new_total: int
 
 
 def _warn_config(message: str) -> None:
@@ -312,7 +320,7 @@ class Scheduler:
         self,
         scope: str | Path | None,
         now: datetime,
-    ) -> tuple[list[Card], list[Card], list[Card], list[Card]]:
+    ) -> tuple[list[Card], list[Card], list[Card], list[Card], int]:
         now_utc = _utc(now)
         day_start, day_end = _day_bounds(now, self.config.day_start_hour)
         today_reviews = {review.card for review in self._reviews if day_start <= _utc(review.t) <= now_utc < day_end}
@@ -327,16 +335,24 @@ class Scheduler:
 
         learning: list[Card] = []
         review: list[Card] = []
-        new: list[Card] = []
+        unseen_by_deck: dict[str, list[Card]] = defaultdict(list)
+        introduced_today: Counter[str] = Counter()
+        new_total = 0
         future_learning: list[Card] = []
         learning_cutoff = now_utc + timedelta(minutes=self.config.learn_ahead_minutes)
         for card in self._cards:
-            if card.id is None or card.hidden or not self._in_scope(card, scope):
+            if card.id is None or not self._in_scope(card, scope):
+                continue
+            history = self._reviews_by_card[card.id]
+            if card.id in today_reviews and min(item.t for item in history) >= day_start:
+                introduced_today[card.deck] += 1
+            if card.hidden:
                 continue
             state = self._states.get(card.id)
             if state is None:
+                new_total += 1
                 if not buried(card):
-                    new.append(card)
+                    unseen_by_deck[card.deck].append(card)
                 continue
             if state.state in (FsrsState.Learning, FsrsState.Relearning):
                 if state.due <= now_utc:
@@ -346,18 +362,10 @@ class Scheduler:
             elif state.state == FsrsState.Review and state.due < day_end and not buried(card):
                 review.append(card)
 
-        first_reviews = {
-            card_id: min(card_reviews, key=lambda item: item.t)
-            for card_id, card_reviews in self._reviews_by_card.items()
-            if card_reviews
-        }
-        introduced_today = {
-            card_id
-            for card_id, first_review in first_reviews.items()
-            if day_start <= _utc(first_review.t) <= now_utc < day_end
-        }
-        available = max(0, self.config.new_per_day - len(introduced_today))
-        new = new[:available]
+        new: list[Card] = []
+        for deck, unseen in unseen_by_deck.items():
+            available = max(0, self.config.new_per_day - introduced_today[deck])
+            new.extend(unseen[:available])
 
         def due_key(card: Card) -> tuple[datetime, str, int, str]:
             assert card.id is not None
@@ -367,11 +375,11 @@ class Scheduler:
         future_learning.sort(key=due_key)
         review.sort(key=due_key)
         new.sort(key=_card_sort_key)
-        return learning, review, new, future_learning
+        return learning, review, new, future_learning, new_total
 
     def next_card(self, scope: str | Path | None, now: datetime) -> Card | None:
         """Return the next card for *scope*, or ``None`` when its queue is empty."""
-        learning, review, new, future_learning = self._queue_parts(scope, now)
+        learning, review, new, future_learning, _ = self._queue_parts(scope, now)
         if learning:
             return learning[0]
         if review:
@@ -380,10 +388,10 @@ class Scheduler:
             return new[0]
         return future_learning[0] if future_learning else None
 
-    def counts(self, scope: str | Path | None, now: datetime) -> tuple[int, int]:
-        """Return the number of due and available new cards in *scope*."""
-        learning, review, new, future_learning = self._queue_parts(scope, now)
-        return len(learning) + len(review) + len(future_learning), len(new)
+    def counts(self, scope: str | Path | None, now: datetime) -> DeckCounts:
+        """Count due, available new, and total unseen cards in *scope*."""
+        learning, review, new, future_learning, new_total = self._queue_parts(scope, now)
+        return DeckCounts(len(learning) + len(review) + len(future_learning), len(new), new_total)
 
     def record(self, card_id: str, rating: int, ms: int, now: datetime) -> Card:
         """Append a review and update the reviewed card's in-memory state."""
@@ -432,6 +440,7 @@ load_scheduler_config = load_config
 
 __all__ = [
     "Config",
+    "DeckCounts",
     "Scheduler",
     "SchedulerConfig",
     "load_config",
