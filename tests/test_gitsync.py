@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from recall.gitsync import GitSync
 
 
@@ -26,6 +28,29 @@ def clone_with_edit_upstream(tmp_path: Path) -> tuple[Path, Path]:
     cards = tmp_path / "cards"
     git("clone", "--branch", "main", str(remote), str(cards), cwd=tmp_path)
     return cards, laptop
+
+
+@pytest.mark.parametrize(
+    "remote",
+    ["git@github.com:owner/cards.git", "https://github.com/owner/cards.git", "https://github.com/owner/cards"],
+)
+def test_github_blob_base_supports_github_remotes(tmp_path: Path, remote: str) -> None:
+    cards, _ = clone_with_edit_upstream(tmp_path)
+    git("remote", "set-url", "origin", remote, cwd=cards)
+    git("branch", "-M", "topic/cards", cwd=cards)
+    assert GitSync(cards).github_blob_base() == "https://github.com/owner/cards/blob/topic%2Fcards/"
+
+    nested = cards / "my cards"
+    nested.mkdir()
+    git("switch", "--detach", cwd=cards)
+    head = git("rev-parse", "HEAD", cwd=cards)
+    assert GitSync(nested).github_blob_base() == f"https://github.com/owner/cards/blob/{head}/my%20cards/"
+
+
+def test_github_blob_base_omits_non_github_repositories(tmp_path: Path) -> None:
+    assert GitSync(tmp_path).github_blob_base() is None
+    cards, _ = clone_with_edit_upstream(tmp_path)
+    assert GitSync(cards).github_blob_base() is None
 
 
 def test_sync_pulls_card_edits(tmp_path: Path) -> None:

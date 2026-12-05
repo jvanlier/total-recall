@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,6 +78,26 @@ class GitSync:
 
     def _head(self) -> str:
         return self._run("rev-parse", "--verify", "HEAD").stdout.strip()
+
+    def github_blob_base(self) -> str | None:
+        """Return the GitHub blob URL prefix for paths relative to this directory."""
+        with self._lock:
+            try:
+                remote = self._run("remote", "get-url", "origin").stdout.strip()
+                match = re.fullmatch(
+                    r"(?:git@github\.com:|https://github\.com/)([\w-]+)/([\w.-]+)/?", remote, flags=re.ASCII
+                )
+                if match is None:
+                    return None
+                owner, repo = match.groups()
+                repo = repo.removesuffix(".git")
+                if repo in {"", ".", ".."}:
+                    return None
+                ref = self._run("branch", "--show-current").stdout.strip() or self._head()
+                prefix = self._run("rev-parse", "--show-prefix").stdout.rstrip("\n")
+            except GitCommandError:
+                return None
+        return f"https://github.com/{owner}/{repo}/blob/{quote(ref, safe='')}/{quote(prefix)}"
 
     def sync(self) -> SyncResult:
         """Run one serialised ``git pull --ff-only``."""

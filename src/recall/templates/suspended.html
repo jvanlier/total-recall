@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Suspended cards · Total Recall{% endblock %}
+{% block header_actions %}
+<a class="header-link" href="{{ url_for('deck_list').path }}">Decks</a>
+{% endblock %}
+{% block content %}
+<main class="page browse-page">
+  <div class="page-heading">
+    <div>
+      <a class="back-link" href="{{ url_for('deck_list').path }}">← Decks</a>
+      <h1>Suspended cards</h1>
+    </div>
+  </div>
+  {% if entries %}
+  <section class="browse-list" aria-label="Suspended cards">
+    {% for card, rendered, note, github_url in entries %}
+    <article class="browse-card">
+      <header class="browse-card-header">
+        <div>
+          <h2>{{ card.deck }}</h2>
+          <code class="card-id">{{ card.id }}</code>
+        </div>
+        <p class="card-location"><code>{{ card.file }}:{{ card.line }}</code></p>
+      </header>
+      <p class="suspension-note"><strong>Note:</strong> {{ note }}</p>
+      <div class="browse-sides">
+        <section class="browse-side">
+          <h2>Front</h2>
+          <div class="card-content">{{ rendered.front_html|safe }}</div>
+        </section>
+        <section class="browse-side">
+          <h2>Back</h2>
+          <div class="card-content">{{ rendered.back_html|safe }}</div>
+        </section>
+      </div>
+      <form class="suspended-actions" action="{{ url_for('unsuspend').path }}" method="post">
+        <input type="hidden" name="card" value="{{ card.id }}">
+        <button class="button button-secondary" type="submit">Unsuspend</button>
+        {% if github_url %}<a class="button button-secondary" href="{{ github_url }}">View on GitHub</a>{% endif %}
+      </form>
+    </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <div class="empty-state"><h2>No suspended cards</h2></div>
+  {% endif %}
+</main>
+{% endblock %}

@@ -10,6 +10,12 @@
     <a class="button button-primary review-all" href="/review/{{ 'all'|urlencode }}">Review all</a>
   </div>
 
+  {% if suspended_count %}
+  <div class="warning-banner">
+    <a href="{{ url_for('suspended').path }}">{{ suspended_count }} suspended card{% if suspended_count != 1 %}s{% endif %}</a>
+  </div>
+  {% endif %}
+
   {% if warnings %}
   <details class="warning-banner">
     <summary>{{ warnings|length }} warning{% if warnings|length != 1 %}s{% endif %}</summary>
@@ -27,7 +33,7 @@
           <span class="deck-name">{{ item.name }}</span>
           {% if item.kind == 'folder' %}<span class="folder-label">folder</span>{% endif %}
         </span>
-        <span class="deck-counts"><strong>{{ item.due }}</strong> due · <strong>{{ item.new }}</strong> new</span>
+        <span class="deck-counts"><strong>{{ item.due }}</strong> due · <strong>{{ item.new }}</strong>{% if item.new_total > item.new %} ({{ item.new_total }}){% endif %} new</span>
       </a>
       <a class="deck-browse" href="/browse/{{ item.path|urlencode }}" aria-label="Browse {{ item.name }}">Browse</a>
     </div>

@@ -15,10 +15,10 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -136,6 +136,7 @@ class DeckNode:
     kind: str
     due: int
     new: int
+    new_total: int
     children: list[DeckNode] = field(default_factory=list)
 
 
@@ -283,7 +284,9 @@ def _set_session_cookie(response, token: str, new: bool) -> None:
         )
 
 
-def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) -> list[DeckNode]:
+def _tree_nodes(
+    scheduler: Scheduler, parse_result: ParseResult, now: datetime, suspended_ids: set[str]
+) -> list[DeckNode]:
     roots: list[DeckNode] = []
     by_path: dict[str, DeckNode] = {}
     for deck in parse_result.decks:
@@ -294,8 +297,8 @@ def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) 
             node = by_path.get(path)
             if node is None:
                 kind = "deck" if index == len(parts) - 1 else "folder"
-                due, new = scheduler.counts(path, now)
-                node = DeckNode(name, path, kind, due, new)
+                counts = scheduler.counts(path, now, suspended_ids=suspended_ids)
+                node = DeckNode(name, path, kind, counts.due, counts.new, counts.new_total)
                 by_path[path] = node
                 parent_children.append(node)
                 parent_children.sort(key=lambda item: (item.kind != "folder", item.name.casefold()))
@@ -344,10 +347,14 @@ def _rendered_card(state: AppState, card: Card) -> RenderedCard:
 def _browse_cards(state: AppState, scope: str) -> list[BrowseCard]:
     assert state.parse_result is not None and state.scheduler is not None
     result: list[BrowseCard] = []
+    suspended_ids = state.log.suspended_ids()
     for card in state.parse_result.cards:
         if not _in_scope(card, scope):
             continue
-        if card.hidden:
+        if card.id in suspended_ids:
+            status = "suspended"
+            due_date = None
+        elif card.hidden:
             status = "hidden"
             due_date = None
         else:
@@ -444,18 +451,16 @@ async def _run_sync(state: AppState, *, force: bool = False) -> SyncResult | Non
         return _complete_sync_task(state, task)
 
 
-def _fragment_context(state: AppState, session: ReviewSession, card: Card | None) -> dict[str, object]:
-    if card is None:
-        return {
-            "card": None,
-            "rendered": None,
-            "session": session,
-            "presentation_token": None,
-            "pending": state.pending_reviews > 0,
-        }
+def _fragment_context(state: AppState, session: ReviewSession, card: Card | None, now: datetime) -> dict[str, object]:
+    remaining = None
+    if card is not None:
+        assert state.scheduler is not None
+        counts = state.scheduler.counts(session.scope, now)
+        remaining = counts.due + counts.new
     return {
         "card": card,
-        "rendered": _rendered_card(state, card),
+        "rendered": _rendered_card(state, card) if card else None,
+        "remaining": remaining,
         "session": session,
         **_review_history_context(state, card),
         "presentation_token": session.presentation_token,
@@ -493,6 +498,17 @@ def _required_string(payload: Mapping[str, object], key: str) -> str:
     return value
 
 
+def _validate_presentation(
+    state: AppState, session: ReviewSession, card_id: str, payload: Mapping[str, object]
+) -> None:
+    card = _card_by_id(state, card_id)
+    if card is None or card.hidden or not _in_scope(card, session.scope) or card_id in state.log.suspended_ids():
+        raise HTTPException(status_code=400, detail="unknown card ID for scope")
+    presentation = _required_string(payload, "presentation")
+    if session.current_card != card_id or session.presentation_token != presentation:
+        raise HTTPException(status_code=400, detail="card is no longer presented")
+
+
 def _required_integer(payload: Mapping[str, object], key: str, *, minimum: int, maximum: int | None = None) -> int:
     value = payload.get(key)
     if isinstance(value, bool):
@@ -515,10 +531,11 @@ def _review_response(
     state: AppState,
     session: ReviewSession,
     card: Card | None,
+    now: datetime,
     *,
     full_page: bool = False,
 ):
-    context = _fragment_context(state, session, card)
+    context = _fragment_context(state, session, card, now)
     if full_page:
         response = templates.TemplateResponse(
             request=request,
@@ -625,11 +642,14 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             refresh_decks(state)
             assert state.parse_result is not None and state.scheduler is not None
             now = datetime.now(UTC)
+            suspended_ids = state.log.suspended_ids()
+            suspended_count = sum(card.id in suspended_ids for card in state.parse_result.cards)
             return templates.TemplateResponse(
                 request=request,
                 name="deck_list.html",
                 context={
-                    "tree": _tree_nodes(state.scheduler, state.parse_result, now),
+                    "tree": _tree_nodes(state.scheduler, state.parse_result, now, suspended_ids),
+                    "suspended_count": suspended_count,
                     "warnings": state.warnings,
                 },
             )
@@ -659,6 +679,33 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
     async def browse_path(request: Request, scope: str) -> HTMLResponse:
         return await show_browse(request, scope)
 
+    @app.get("/suspended", name="suspended")
+    async def suspended(request: Request) -> HTMLResponse:
+        await _run_sync(state)
+        async with state.sync_gate:
+            await _wait_for_running_sync(state)
+            refresh_decks(state)
+            assert state.parse_result is not None
+            cards = {card.id: card for card in state.parse_result.cards}
+            active = [item for item in state.log.list_suspended() if item.card_id in cards]
+            base = None
+            if active:
+                git = state.git_sync or GitSync(app_settings.cards_dir, timeout=app_settings.git_sync_timeout)
+                base = await asyncio.to_thread(git.github_blob_base)
+            entries = []
+            for item in active:
+                card = cards[item.card_id]
+                url = f"{base}{quote(card.file.as_posix())}#L{card.line}" if base else None
+                entries.append((card, _rendered_card(state, card), item.note, url))
+            return templates.TemplateResponse(request=request, name="suspended.html", context={"entries": entries})
+
+    @app.post("/suspended/unsuspend", name="unsuspend")
+    async def unsuspend(request: Request) -> RedirectResponse:
+        payload = await _request_payload(request)
+        async with state.sync_gate:
+            state.log.unsuspend(_required_string(payload, "card"))
+        return RedirectResponse(request.url_for("suspended").path, status_code=303)
+
     async def show_review(request: Request, scope: str | None) -> HTMLResponse:
         async with state.sync_gate:
             await _wait_for_running_sync(state)
@@ -666,9 +713,10 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             assert state.scheduler is not None
             value = _validated_scope(state, scope)
             token, session, new = _session_from_cookie(request, state, value, replace=True)
-            card = state.scheduler.next_card(value, datetime.now(UTC))
+            now = datetime.now(UTC)
+            card = state.scheduler.next_card(value, now)
             _present(session, card)
-            response = _review_response(request, templates, state, session, card, full_page=True)
+            response = _review_response(request, templates, state, session, card, now, full_page=True)
             _set_session_cookie(response, token, new)
             return response
 
@@ -694,21 +742,37 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             rating = _required_integer(payload, "rating", minimum=1, maximum=4)
             elapsed = _required_integer(payload, elapsed_key, minimum=0)
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
-            card = _card_by_id(state, card_id)
-            if card is None or card.hidden or not _in_scope(card, submitted_scope):
-                raise HTTPException(status_code=400, detail="unknown card ID for scope")
-            presentation = _required_string(payload, "presentation")
-            if session.current_card != card_id or session.presentation_token != presentation:
-                raise HTTPException(status_code=400, detail="card is no longer presented")
+            _validate_presentation(state, session, card_id, payload)
 
             reviewed_at = datetime.now(UTC)
             state.scheduler.record(card_id, rating, elapsed, reviewed_at)
             state.pending_reviews = state.log.pending
             session.reviewed += 1
-            next_card = state.scheduler.next_card(submitted_scope, datetime.now(UTC))
+            next_card = state.scheduler.next_card(submitted_scope, reviewed_at)
             _present(session, next_card)
+            response = _review_response(request, templates, state, session, next_card, reviewed_at)
+        _set_session_cookie(response, token, new)
+        return response
 
-        response = _review_response(request, templates, state, session, next_card)
+    @app.post("/review/suspend", name="suspend")
+    async def suspend(request: Request) -> HTMLResponse:
+        payload = await _request_payload(request)
+        card_id = _required_string(payload, "card")
+        note = _required_string(payload, "note").strip()
+        if not note:
+            raise HTTPException(status_code=400, detail="a suspension note is required")
+        async with state.sync_gate:
+            await _wait_for_running_sync(state)
+            refresh_decks(state)
+            assert state.scheduler is not None
+            scope = _validated_scope(state, _required_string(payload, "scope"))
+            token, session, new = _session_from_cookie(request, state, scope, replace=False)
+            _validate_presentation(state, session, card_id, payload)
+            now = datetime.now(UTC)
+            state.log.suspend(card_id, note, now)
+            card = state.scheduler.next_card(scope, now)
+            _present(session, card)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
@@ -725,12 +789,17 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             state.pending_reviews = state.log.pending
             if removed is not None:
                 session.reviewed = max(0, session.reviewed - 1)
+            now = datetime.now(UTC)
             card = _card_by_id(state, removed.card) if removed is not None else None
-            if card is None or card.hidden or not _in_scope(card, submitted_scope):
-                card = state.scheduler.next_card(submitted_scope, datetime.now(UTC))
+            if (
+                card is None
+                or card.hidden
+                or not _in_scope(card, submitted_scope)
+                or card.id in state.log.suspended_ids()
+            ):
+                card = state.scheduler.next_card(submitted_scope, now)
             _present(session, card)
-
-        response = _review_response(request, templates, state, session, card)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
@@ -743,7 +812,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             submitted_scope = _validated_scope(state, _required_string(payload, "scope"))
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
             _present(session, None)
-        response = _review_response(request, templates, state, session, None)
+            response = _review_response(request, templates, state, session, None, datetime.now(UTC))
         _set_session_cookie(response, token, new)
         return response
 
