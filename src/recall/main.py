@@ -411,18 +411,16 @@ async def _run_sync(state: AppState, *, force: bool = False) -> SyncResult | Non
         return _complete_sync_task(state, task)
 
 
-def _fragment_context(state: AppState, session: ReviewSession, card: Card | None) -> dict[str, object]:
-    if card is None:
-        return {
-            "card": None,
-            "rendered": None,
-            "session": session,
-            "presentation_token": None,
-            "pending": state.pending_reviews > 0,
-        }
+def _fragment_context(state: AppState, session: ReviewSession, card: Card | None, now: datetime) -> dict[str, object]:
+    remaining = None
+    if card is not None:
+        assert state.scheduler is not None
+        counts = state.scheduler.counts(session.scope, now)
+        remaining = counts.due + counts.new
     return {
         "card": card,
-        "rendered": _rendered_card(state, card),
+        "rendered": _rendered_card(state, card) if card else None,
+        "remaining": remaining,
         "session": session,
         "presentation_token": session.presentation_token,
         "pending": state.pending_reviews > 0,
@@ -481,10 +479,11 @@ def _review_response(
     state: AppState,
     session: ReviewSession,
     card: Card | None,
+    now: datetime,
     *,
     full_page: bool = False,
 ):
-    context = _fragment_context(state, session, card)
+    context = _fragment_context(state, session, card, now)
     if full_page:
         response = templates.TemplateResponse(
             request=request,
@@ -632,9 +631,10 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             assert state.scheduler is not None
             value = _validated_scope(state, scope)
             token, session, new = _session_from_cookie(request, state, value, replace=True)
-            card = state.scheduler.next_card(value, datetime.now(UTC))
+            now = datetime.now(UTC)
+            card = state.scheduler.next_card(value, now)
             _present(session, card)
-            response = _review_response(request, templates, state, session, card, full_page=True)
+            response = _review_response(request, templates, state, session, card, now, full_page=True)
             _set_session_cookie(response, token, new)
             return response
 
@@ -671,10 +671,9 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             state.scheduler.record(card_id, rating, elapsed, reviewed_at)
             state.pending_reviews = state.log.pending
             session.reviewed += 1
-            next_card = state.scheduler.next_card(submitted_scope, datetime.now(UTC))
+            next_card = state.scheduler.next_card(submitted_scope, reviewed_at)
             _present(session, next_card)
-
-        response = _review_response(request, templates, state, session, next_card)
+            response = _review_response(request, templates, state, session, next_card, reviewed_at)
         _set_session_cookie(response, token, new)
         return response
 
@@ -691,12 +690,12 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             state.pending_reviews = state.log.pending
             if removed is not None:
                 session.reviewed = max(0, session.reviewed - 1)
+            now = datetime.now(UTC)
             card = _card_by_id(state, removed.card) if removed is not None else None
             if card is None or card.hidden or not _in_scope(card, submitted_scope):
-                card = state.scheduler.next_card(submitted_scope, datetime.now(UTC))
+                card = state.scheduler.next_card(submitted_scope, now)
             _present(session, card)
-
-        response = _review_response(request, templates, state, session, card)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
@@ -709,7 +708,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             submitted_scope = _validated_scope(state, _required_string(payload, "scope"))
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
             _present(session, None)
-        response = _review_response(request, templates, state, session, None)
+            response = _review_response(request, templates, state, session, None, datetime.now(UTC))
         _set_session_cookie(response, token, new)
         return response
 

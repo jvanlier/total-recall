@@ -7,7 +7,7 @@
 <main class="page review-page">
   <div class="review-heading">
     <a class="back-link" href="{{ url_for('deck_list').path }}">← Decks</a>
-    <span id="session-count" class="session-count" data-session-count>{{ session.reviewed }} reviewed</span>
+    <span id="session-count" class="session-count" data-session-count>{{ session.reviewed }} reviewed{% if remaining is not none %} · {{ remaining }} left{% endif %}</span>
   </div>
   {% include "review_card.html" %}
 </main>

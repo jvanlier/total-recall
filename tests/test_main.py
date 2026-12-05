@@ -136,6 +136,32 @@ def test_database_path_defaults_inside_cards_dir_and_can_be_overridden(tmp_path:
     assert settings.db_path == tmp_path / "data" / "r.db"
 
 
+def test_review_remaining_count_tracks_scope_rate_undo_and_done(tmp_path: Path) -> None:
+    app = app_for(tmp_path, "First::One\nSecond::Two\n")
+    (tmp_path / "Other.md").write_text("Other::Three\n", encoding="utf-8")
+    with TestClient(app) as client:
+        response = client.get("/review/Deck")
+        assert "0 reviewed · 2 left" in response.text
+        presented = re.search(r'data-card-id="([^"]+)"', response.text)
+        assert presented is not None
+        response = client.post(
+            "/review/rate",
+            data={
+                "card": presented[1],
+                "scope": "Deck",
+                "rating": "4",
+                "ms": "42",
+                "presentation": presentation_token(response.text),
+            },
+        )
+        assert 'data-remaining="1"' in response.text
+        response = client.post("/review/undo", data={"scope": "Deck"})
+        assert 'data-remaining="2"' in response.text
+        response = client.post("/review/done", data={"scope": "Deck"})
+        assert "Session complete" in response.text
+        assert "data-remaining" not in response.text
+
+
 def test_review_cycle_stores_review(tmp_path: Path) -> None:
     app = app_for(tmp_path)
     card = load_repo(tmp_path).cards[0]
