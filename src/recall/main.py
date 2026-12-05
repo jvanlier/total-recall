@@ -410,6 +410,24 @@ async def _run_sync(state: AppState, *, force: bool = False) -> SyncResult | Non
         return _complete_sync_task(state, task)
 
 
+def _relative_review_time(reviewed_at: datetime, now: datetime) -> str:
+    days = (now.astimezone().date() - reviewed_at.astimezone().date()).days
+    if days <= 0:
+        minutes = int((now - reviewed_at).total_seconds() // 60)
+        if minutes < 1:
+            return "just now"
+        if minutes < 60:
+            return f"{minutes}m ago"
+        return f"{minutes // 60}h ago"
+    if days == 1:
+        return "yesterday"
+    for unit, length in (("year", 365), ("month", 30), ("week", 7)):
+        count = days // length
+        if count:
+            return f"{count} {unit}{'s' if count != 1 else ''} ago"
+    return f"{days} days ago"
+
+
 def _fragment_context(state: AppState, session: ReviewSession, card: Card | None) -> dict[str, object]:
     if card is None:
         return {
@@ -419,9 +437,13 @@ def _fragment_context(state: AppState, session: ReviewSession, card: Card | None
             "presentation_token": None,
             "pending": state.pending_reviews > 0,
         }
+    assert state.scheduler is not None and card.id is not None
+    last_reviewed = state.scheduler.last_reviewed_at(card.id)
     return {
         "card": card,
         "rendered": _rendered_card(state, card),
+        "last_reviewed": _relative_review_time(last_reviewed, datetime.now(UTC)) if last_reviewed else None,
+        "last_reviewed_exact": last_reviewed.astimezone().isoformat() if last_reviewed else None,
         "session": session,
         "presentation_token": session.presentation_token,
         "pending": state.pending_reviews > 0,

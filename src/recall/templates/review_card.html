@@ -1,6 +1,6 @@
 <section id="review-card" class="review-card" data-card-id="{{ card.id if card else '' }}" data-reviewed="{{ session.reviewed }}">
   {% if card %}
-  <p class="card-meta">{{ card.deck }} · {{ card.kind }}</p>
+  <p class="card-meta">{{ card.deck }} · {{ card.kind }} · {% if last_reviewed %}<span title="{{ last_reviewed_exact }}">Last reviewed {{ last_reviewed }}</span>{% else %}New{% endif %}</p>
   <article class="card-content question" aria-label="Question">
     {{ rendered.front_html|safe }}
   </article>

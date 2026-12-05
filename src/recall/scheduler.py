@@ -300,6 +300,10 @@ class Scheduler:
         """Return the current FSRS state for a known card, if it has reviews."""
         return self._states.get(card_id)
 
+    def last_reviewed_at(self, card_id: str) -> datetime | None:
+        """Return the latest review timestamp, or ``None`` for an unseen card."""
+        return max((review.t for review in self._reviews_by_card.get(card_id, ())), default=None)
+
     def _in_scope(self, card: Card, scope: str | Path | None) -> bool:
         if scope is None:
             return True

@@ -119,6 +119,23 @@ def test_record_matches_state_after_reloading_log(tmp_path: Path) -> None:
     assert live_state.to_dict() == restarted_state.to_dict()
 
 
+def test_last_reviewed_at_uses_latest_timestamp_and_tracks_undo(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "one::1\n")
+    card_id = result.cards[0].id
+    assert card_id is not None
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(result, log=log)
+    assert scheduler.last_reviewed_at(card_id) is None
+
+    scheduler.record(card_id, 3, 100, NOW)
+    scheduler.record(card_id, 1, 100, NOW - timedelta(minutes=10))
+    assert scheduler.last_reviewed_at(card_id) == NOW
+    scheduler.undo()
+    assert scheduler.last_reviewed_at(card_id) == NOW
+    scheduler.undo()
+    assert scheduler.last_reviewed_at(card_id) is None
+
+
 def test_undo_replays_the_card(tmp_path: Path) -> None:
     result = parsed_repo(tmp_path, "one::1\n")
     log = ReviewStore(tmp_path / "reviews.db")
