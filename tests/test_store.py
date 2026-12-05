@@ -11,6 +11,24 @@ from recall.store import Review, ReviewStore
 T = datetime(2026, 6, 10, 8, 12, 3, tzinfo=UTC)
 
 
+def test_suspensions_persist_and_can_be_replaced_and_removed(tmp_path: Path) -> None:
+    path = tmp_path / "reviews.db"
+    store = ReviewStore(path)
+    now = datetime(2026, 6, 10, tzinfo=UTC)
+    with pytest.raises(ValueError, match="note is required"):
+        store.suspend("first", "  ", now)
+    store.suspend("first", "Initial note", now)
+    store.suspend("first", "Updated note", now)
+
+    reopened = ReviewStore(path)
+    assert reopened.suspended_ids() == {"first"}
+    [suspension] = reopened.list_suspended()
+    assert (suspension.card_id, suspension.note, suspension.created_at) == ("first", "Updated note", now)
+    assert reopened.read() == []
+    reopened.unsuspend("first")
+    assert store.list_suspended() == []
+
+
 def test_round_trip_normalises_to_utc_seconds(tmp_path: Path) -> None:
     path = tmp_path / "data" / "reviews.db"
     store = ReviewStore(path)

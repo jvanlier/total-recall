@@ -10,6 +10,12 @@
     <a class="button button-primary review-all" href="/review/{{ 'all'|urlencode }}">Review all</a>
   </div>
 
+  {% if suspended_count %}
+  <div class="warning-banner">
+    <a href="{{ url_for('suspended').path }}">{{ suspended_count }} suspended card{% if suspended_count != 1 %}s{% endif %}</a>
+  </div>
+  {% endif %}
+
   {% if warnings %}
   <details class="warning-banner">
     <summary>{{ warnings|length }} warning{% if warnings|length != 1 %}s{% endif %}</summary>

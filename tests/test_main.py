@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -134,6 +135,78 @@ def test_database_path_defaults_inside_cards_dir_and_can_be_overridden(tmp_path:
     assert Settings(tmp_path).db_path == tmp_path / ".recall" / "reviews.db"
     settings = load_settings({"RECALL_CARDS_DIR": str(tmp_path), "RECALL_DB": str(tmp_path / "data" / "r.db")})
     assert settings.db_path == tmp_path / "data" / "r.db"
+
+
+def test_suspending_requires_note_and_current_presentation(tmp_path: Path) -> None:
+    app = app_for(tmp_path, "First question::First answer\nSecond question::Second answer\n")
+    with TestClient(app) as client:
+        response = client.get("/review/Deck")
+        presented = re.search(r'data-card-id="([^"]+)"', response.text)
+        assert presented is not None
+        payload = {"card": presented[1], "scope": "Deck", "presentation": presentation_token(response.text)}
+        assert client.post("/review/suspend", data=payload).status_code == 400
+        assert client.post("/review/suspend", data={**payload, "note": "  "}).status_code == 400
+        assert (
+            client.post("/review/suspend", data={**payload, "note": "Fix it", "presentation": "stale"}).status_code
+            == 400
+        )
+        response = client.post("/review/suspend", data={**payload, "note": "Fix it"})
+        assert response.status_code == 200
+        assert 'data-reviewed="0"' in response.text
+        assert 'data-remaining="1"' in response.text
+        assert f'data-card-id="{presented[1]}"' not in response.text
+        assert client.post("/review/suspend", data={**payload, "note": "Fix it again"}).status_code == 400
+        assert 'class="card-status card-status-suspended">suspended' in client.get("/browse").text
+
+    log = ReviewStore(tmp_path / ".recall" / "reviews.db")
+    assert log.read() == []
+    assert [(item.card_id, item.note) for item in log.list_suspended()] == [(presented[1], "Fix it")]
+
+
+def test_deck_list_loads_suspended_ids_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = app_for(tmp_path)
+    folder = tmp_path / "Folder"
+    folder.mkdir()
+    (folder / "Other.md").write_text("Other::Other answer\n", encoding="utf-8")
+    log = app.state.recall.log
+    read_ids = log.suspended_ids
+    calls = 0
+
+    def suspended_ids() -> set[str]:
+        nonlocal calls
+        calls += 1
+        return read_ids()
+
+    monkeypatch.setattr(log, "suspended_ids", suspended_ids)
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 200
+    assert calls == 1
+
+
+def test_active_suspension_banner_listing_and_unsuspend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = app_for(tmp_path)
+    card = load_repo(tmp_path).cards[0]
+    assert card.id is not None
+    log = ReviewStore(tmp_path / ".recall" / "reviews.db")
+    log.suspend("orphaned", "Old note", datetime.now(UTC))
+    monkeypatch.setattr(GitSync, "github_blob_base", lambda _: "https://github.com/owner/cards/blob/main/")
+
+    with TestClient(app) as client:
+        assert "suspended card" not in client.get("/").text
+        log.suspend(card.id, "Fix <wording>", datetime.now(UTC))
+        assert 'href="/suspended">1 suspended card' in client.get("/").text
+        assert "Session complete" in client.get("/review/Deck").text
+        response = client.get("/suspended")
+        assert "Fix &lt;wording&gt;" in response.text
+        assert "Old note" not in response.text
+        assert "Question" in response.text and "Answer" in response.text
+        assert card.id in response.text and "Deck.md:1" in response.text
+        assert 'href="https://github.com/owner/cards/blob/main/Deck.md#L1"' in response.text
+        response = client.post("/suspended/unsuspend", data={"card": card.id}, follow_redirects=False)
+        assert response.status_code == 303
+        assert response.headers["location"] == "/suspended"
+        assert "suspended card" not in client.get("/").text
+        assert f'data-card-id="{card.id}"' in client.get("/review/Deck").text
 
 
 def test_review_remaining_count_tracks_scope_rate_undo_and_done(tmp_path: Path) -> None:
