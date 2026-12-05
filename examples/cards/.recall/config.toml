@@ -12,8 +12,8 @@
 # learning_steps = ["1m", "10m"]
 # relearning_steps = ["10m"]
 
-# Maximum number of new cards introduced per day, across all decks.
-# new_per_day = 20
+# Maximum number of new cards introduced per day in each leaf deck (.md file).
+# new_per_day = 10
 
 # Local hour at which a review day starts.
 # day_start_hour = 4
