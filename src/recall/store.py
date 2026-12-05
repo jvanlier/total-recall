@@ -17,7 +17,12 @@ CREATE TABLE IF NOT EXISTS reviews (
     t TEXT NOT NULL,
     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 4),
     ms INTEGER NOT NULL CHECK (ms >= 0)
-)
+);
+CREATE TABLE IF NOT EXISTS suspended_cards (
+    card_id TEXT PRIMARY KEY NOT NULL CHECK (card_id <> ''),
+    note TEXT NOT NULL CHECK (note <> ''),
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -29,6 +34,13 @@ class Review:
     t: datetime
     rating: int
     ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class SuspendedCard:
+    card_id: str
+    note: str
+    created_at: datetime
 
 
 def _validate_card(card: object) -> str:
@@ -88,7 +100,7 @@ class ReviewStore:
         self._undoable: list[tuple[int, Review]] = []
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
-            connection.execute(_SCHEMA)
+            connection.executescript(_SCHEMA)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -122,6 +134,33 @@ class ReviewStore:
         with self._connect() as connection:
             rows = connection.execute("SELECT card, t, rating, ms FROM reviews ORDER BY id").fetchall()
         return [Review(card, _parse_timestamp(t), rating, ms) for card, t, rating, ms in rows]
+
+    def suspend(self, card_id: str, note: str, at: datetime) -> None:
+        card_id = _validate_card(card_id)
+        if not isinstance(note, str) or not note.strip():
+            raise ValueError("a suspension note is required")
+        created_at = _format_timestamp(_parse_timestamp(at))
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT INTO suspended_cards (card_id, note, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(card_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+                (card_id, note.strip(), created_at),
+            )
+
+    def unsuspend(self, card_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute("DELETE FROM suspended_cards WHERE card_id = ?", (_validate_card(card_id),))
+
+    def list_suspended(self) -> list[SuspendedCard]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT card_id, note, created_at FROM suspended_cards ORDER BY created_at DESC, card_id"
+            ).fetchall()
+        return [SuspendedCard(card_id, note, _parse_timestamp(at)) for card_id, note, at in rows]
+
+    def suspended_ids(self) -> set[str]:
+        with self._connect() as connection:
+            return {card_id for (card_id,) in connection.execute("SELECT card_id FROM suspended_cards")}
 
     def undo_last(self) -> Review | None:
         """Delete and return the last review stored by this process, if any."""

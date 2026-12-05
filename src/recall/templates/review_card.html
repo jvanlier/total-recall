@@ -28,11 +28,21 @@
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit" data-undo>Undo</button>
     </form>
+    <button class="button button-secondary" type="button" data-show-suspend aria-controls="suspend-form" aria-expanded="false">Suspend</button>
     <form hx-post="{{ url_for('done').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit">Done</button>
     </form>
   </div>
+  <form id="suspend-form" class="suspend-form" hx-post="{{ url_for('suspend').path }}" hx-target="#review-card" hx-swap="outerHTML" hidden>
+    <input type="hidden" name="card" value="{{ card.id }}">
+    <input type="hidden" name="scope" value="{{ session.scope }}">
+    <input type="hidden" name="presentation" value="{{ presentation_token }}">
+    <label for="suspend-note">Suspension note (required)</label>
+    <textarea id="suspend-note" name="note" rows="2" placeholder="What needs fixing?" required></textarea>
+    <button class="button button-primary" type="submit">Suspend card</button>
+    <button class="button button-secondary" type="button" data-cancel-suspend>Cancel</button>
+  </form>
   {% else %}
   {% include "done_fragment.html" %}
   {% endif %}

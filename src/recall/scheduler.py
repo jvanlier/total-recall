@@ -341,13 +341,14 @@ class Scheduler:
         new_total = 0
         future_learning: list[Card] = []
         learning_cutoff = now_utc + timedelta(minutes=self.config.learn_ahead_minutes)
+        suspended_ids = self.log.suspended_ids() if self.log is not None else set()
         for card in self._cards:
             if card.id is None or not self._in_scope(card, scope):
                 continue
             history = self._reviews_by_card[card.id]
             if card.id in today_reviews and min(item.t for item in history) >= day_start:
                 introduced_today[card.deck] += 1
-            if card.hidden:
+            if card.hidden or card.id in suspended_ids:
                 continue
             state = self._states.get(card.id)
             if state is None:

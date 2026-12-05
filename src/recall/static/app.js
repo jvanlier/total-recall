@@ -79,6 +79,20 @@
   document.addEventListener("click", (event) => {
     const target = event.target.closest?.("[data-show-answer]");
     if (target) showAnswer(target.closest("[data-card-id]"));
+
+    const toggle = event.target.closest?.("[data-show-suspend], [data-cancel-suspend]");
+    if (!toggle) return;
+    const card = toggle.closest("#review-card");
+    const form = card.querySelector("#suspend-form");
+    const button = card.querySelector("[data-show-suspend]");
+    const open = toggle === button && form.hidden;
+    form.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) form.elements.note.focus();
+    else {
+      form.reset();
+      button.focus();
+    }
   });
 
   document.addEventListener("htmx:configRequest", (event) => {

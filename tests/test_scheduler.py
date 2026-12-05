@@ -149,6 +149,25 @@ def test_due_reviews_are_shuffled_and_new_draws_use_full_pool(tmp_path: Path) ->
         assert drawn == {card.id for card in result.cards}
 
 
+def test_suspension_excludes_due_and_new_cards_until_unsuspended(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "reviewed::answer\nunseen::answer\n")
+    reviewed, unseen = result.cards
+    assert reviewed.id is not None and unseen.id is not None
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(result, log=log)
+    scheduler.record(reviewed.id, 4, 0, NOW - timedelta(days=100))
+    log.suspend(reviewed.id, "Fix question", NOW)
+    log.suspend(unseen.id, "Fix answer", NOW)
+
+    assert scheduler.counts("all", NOW) == DeckCounts(0, 0, 0)
+    assert scheduler.next_card("all", NOW) is None
+
+    log.unsuspend(reviewed.id)
+    log.unsuspend(unseen.id)
+    assert scheduler.counts("all", NOW) == DeckCounts(1, 1, 1)
+    assert scheduler.next_card("all", NOW) == reviewed
+
+
 def test_record_matches_state_after_reloading_log(tmp_path: Path) -> None:
     result = parsed_repo(tmp_path, "one::1\n")
     log = ReviewStore(tmp_path / "reviews.db")
