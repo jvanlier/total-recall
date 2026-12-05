@@ -224,7 +224,8 @@ class Scheduler:
             reviews = None
         self.log = log
         self.config = config or SchedulerConfig()
-        self._fsrs = self._make_fsrs()
+        self._fsrs = self._make_fsrs(enable_fuzzing=True)
+        self._preview_fsrs = self._make_fsrs(enable_fuzzing=False)
         self._parse_result: ParseResult | None = None
         self._cards: list[Card] = []
         self._cards_by_id: dict[str, Card] = {}
@@ -236,21 +237,34 @@ class Scheduler:
                 reviews = log.read() if log is not None else ()
             self.reload(parse_result, reviews)
 
-    def _make_fsrs(self) -> FsrsScheduler:
+    def _make_fsrs(self, *, enable_fuzzing: bool) -> FsrsScheduler:
         if self.config.parameters is None:
             return FsrsScheduler(
                 desired_retention=self.config.desired_retention,
                 learning_steps=self.config.learning_steps,
                 relearning_steps=self.config.relearning_steps,
-                enable_fuzzing=True,
+                enable_fuzzing=enable_fuzzing,
             )
         return FsrsScheduler(
             parameters=self.config.parameters,
             desired_retention=self.config.desired_retention,
             learning_steps=self.config.learning_steps,
             relearning_steps=self.config.relearning_steps,
-            enable_fuzzing=True,
+            enable_fuzzing=enable_fuzzing,
         )
+
+    def preview_intervals(self, card_id: str, now: datetime) -> dict[int, timedelta]:
+        """Project each rating's interval without fuzzing or changing review state."""
+        if card_id not in self._cards_by_id:
+            raise ValueError(f"unknown card ID: {card_id}")
+        now = _utc(now)
+        state = self._states.get(card_id) or self._new_state(card_id, now)
+        result = {}
+        for rating in FsrsRating:
+            # FSRS reviews a copy of the input card.
+            reviewed, _ = self._preview_fsrs.review_card(state, rating, review_datetime=now)
+            result[rating.value] = reviewed.due - now
+        return result
 
     @staticmethod
     def _fsrs_id(card_id: str) -> int:

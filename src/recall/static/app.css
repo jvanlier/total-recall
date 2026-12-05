@@ -170,6 +170,7 @@ h2 { margin-top: 0; }
 }
 .rating strong { font-size: 1.15rem; }
 .rating span { font-size: .82rem; }
+.rating-interval { color: var(--muted); font-size: .75rem; font-weight: 500; }
 .rating:hover { border-color: var(--accent); background: var(--surface-muted); }
 .rating-again { border-bottom: 3px solid #d56b61; }
 .rating-hard { border-bottom: 3px solid #d3a62d; }

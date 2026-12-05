@@ -16,10 +16,13 @@
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <input type="hidden" name="ms" value="0" data-elapsed>
       <input type="hidden" name="presentation" value="{{ presentation_token }}">
-      <button class="rating rating-again" type="submit" name="rating" value="1"><strong>1</strong><span>Again</span></button>
-      <button class="rating rating-hard" type="submit" name="rating" value="2"><strong>2</strong><span>Hard</span></button>
-      <button class="rating rating-good" type="submit" name="rating" value="3"><strong>3</strong><span>Good</span></button>
-      <button class="rating rating-easy" type="submit" name="rating" value="4"><strong>4</strong><span>Easy</span></button>
+      {% for label in ('Again', 'Hard', 'Good', 'Easy') %}
+      <button class="rating rating-{{ label|lower }}" type="submit" name="rating" value="{{ loop.index }}">
+        <strong>{{ loop.index }}</strong>
+        <span>{{ label }}</span>
+        <small class="rating-interval">{{ intervals[loop.index] }}</small>
+      </button>
+      {% endfor %}
     </form>
   </div>
 

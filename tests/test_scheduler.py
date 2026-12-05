@@ -134,6 +134,34 @@ def test_undo_replays_the_card(tmp_path: Path) -> None:
     assert scheduler.next_card("all", NOW) == card
 
 
+def test_preview_intervals_are_stable_and_do_not_change_state(tmp_path: Path) -> None:
+    result = parsed_repo(tmp_path, "one::1\n")
+    card_id = result.cards[0].id
+    assert card_id is not None
+    log = ReviewStore(tmp_path / "reviews.db")
+    scheduler = Scheduler(result, log=log)
+
+    new_previews = scheduler.preview_intervals(card_id, NOW)
+    assert list(new_previews) == [1, 2, 3, 4]
+    assert new_previews[1] == timedelta(minutes=1)
+    assert new_previews[3] == timedelta(minutes=10)
+    assert all(new_previews[rating] < new_previews[rating + 1] for rating in range(1, 4))
+    assert scheduler.card_state(card_id) is None
+    assert log.read() == []
+
+    scheduler.record(card_id, 4, 100, NOW - timedelta(days=30))
+    state = scheduler.card_state(card_id)
+    assert state is not None
+    before_state = state.to_dict()
+    before_reviews = log.read()
+    previews = scheduler.preview_intervals(card_id, NOW)
+    assert all(previews[rating] < previews[rating + 1] for rating in range(1, 4))
+    assert scheduler.preview_intervals(card_id, NOW) == previews
+    assert state.to_dict() == before_state
+    assert scheduler.card_state(card_id) is state
+    assert log.read() == before_reviews
+
+
 def test_config_defaults_and_invalid_values_warn(tmp_path: Path) -> None:
     (tmp_path / ".recall").mkdir()
     (tmp_path / ".recall" / "config.toml").write_text(
