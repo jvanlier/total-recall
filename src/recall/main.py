@@ -673,8 +673,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             session.reviewed += 1
             next_card = state.scheduler.next_card(submitted_scope, reviewed_at)
             _present(session, next_card)
-
-        response = _review_response(request, templates, state, session, next_card, reviewed_at)
+            response = _review_response(request, templates, state, session, next_card, reviewed_at)
         _set_session_cookie(response, token, new)
         return response
 
@@ -696,8 +695,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             if card is None or card.hidden or not _in_scope(card, submitted_scope):
                 card = state.scheduler.next_card(submitted_scope, now)
             _present(session, card)
-
-        response = _review_response(request, templates, state, session, card, now)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
@@ -710,7 +708,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             submitted_scope = _validated_scope(state, _required_string(payload, "scope"))
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
             _present(session, None)
-        response = _review_response(request, templates, state, session, None, datetime.now(UTC))
+            response = _review_response(request, templates, state, session, None, datetime.now(UTC))
         _set_session_cookie(response, token, new)
         return response
 
