@@ -1,6 +1,6 @@
 """Tests for the relative last-reviewed labels."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -20,6 +20,17 @@ from recall.main import _relative_review_time
         (timedelta(days=365), "1 year ago"),
     ],
 )
-def test_relative_review_time(elapsed: timedelta, label: str) -> None:
-    local_noon = datetime(2026, 6, 10, 12)
-    assert _relative_review_time((local_noon - elapsed).astimezone(), local_noon.astimezone()) == label
+def test_relative_review_time(elapsed: timedelta, label: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "UTC")
+    local_noon = datetime(2026, 6, 10, 12, tzinfo=UTC)
+    assert _relative_review_time(local_noon - elapsed, local_noon) == label
+
+
+def test_relative_review_time_across_local_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    now = datetime(2026, 6, 10, 15, 5, tzinfo=UTC)
+    assert _relative_review_time(now - timedelta(minutes=10), now) == "10m ago"
+    assert _relative_review_time(now - timedelta(hours=2), now) == "yesterday"
+
+    monkeypatch.setenv("TZ", "UTC")
+    assert _relative_review_time(now - timedelta(hours=2), now) == "2h ago"

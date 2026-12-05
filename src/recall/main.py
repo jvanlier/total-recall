@@ -26,7 +26,7 @@ from recall.cards import Card, ParseResult
 from recall.gitsync import GitSync, SyncResult
 from recall.parser import load_repo, markdown_files
 from recall.render import RenderedCard, render_card
-from recall.scheduler import Scheduler, load_config
+from recall.scheduler import Scheduler, _local_timezone, load_config
 from recall.store import ReviewStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -304,13 +304,16 @@ def _tree_nodes(scheduler: Scheduler, parse_result: ParseResult, now: datetime) 
 
 
 def _relative_review_time(reviewed_at: datetime, now: datetime) -> str:
-    days = (now.astimezone().date() - reviewed_at.astimezone().date()).days
+    minutes = int((now.timestamp() - reviewed_at.timestamp()) // 60)
+    if minutes < 1:
+        return "just now"
+    if minutes < 60:
+        return f"{minutes}m ago"
+
+    local_now = now.astimezone(_local_timezone(now))
+    local_reviewed = reviewed_at.astimezone(_local_timezone(reviewed_at))
+    days = (local_now.date() - local_reviewed.date()).days
     if days <= 0:
-        minutes = int((now - reviewed_at).total_seconds() // 60)
-        if minutes < 1:
-            return "just now"
-        if minutes < 60:
-            return f"{minutes}m ago"
         return f"{minutes // 60}h ago"
     if days == 1:
         return "yesterday"
@@ -328,7 +331,9 @@ def _review_history_context(state: AppState, card: Card | None) -> dict[str, str
     last_reviewed = state.scheduler.last_reviewed_at(card.id)
     return {
         "last_reviewed": _relative_review_time(last_reviewed, datetime.now(UTC)) if last_reviewed else None,
-        "last_reviewed_exact": last_reviewed.astimezone().isoformat() if last_reviewed else None,
+        "last_reviewed_exact": last_reviewed.astimezone(_local_timezone(last_reviewed)).isoformat()
+        if last_reviewed
+        else None,
     }
 
 
