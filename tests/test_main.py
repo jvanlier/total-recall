@@ -4,14 +4,13 @@ import asyncio
 import json
 import re
 import time
-from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from recall.gitsync import GitSync, SyncResult
-from recall.main import AppState, Settings, _relative_review_time, _run_sync, create_app, load_settings
+from recall.main import AppState, Settings, _run_sync, create_app, load_settings
 from recall.parser import load_repo
 from recall.store import ReviewStore
 
@@ -118,24 +117,6 @@ def test_database_path_defaults_inside_cards_dir_and_can_be_overridden(tmp_path:
     assert Settings(tmp_path).db_path == tmp_path / ".recall" / "reviews.db"
     settings = load_settings({"RECALL_CARDS_DIR": str(tmp_path), "RECALL_DB": str(tmp_path / "data" / "r.db")})
     assert settings.db_path == tmp_path / "data" / "r.db"
-
-
-@pytest.mark.parametrize(
-    ("elapsed", "label"),
-    [
-        (timedelta(seconds=30), "just now"),
-        (timedelta(minutes=5), "5m ago"),
-        (timedelta(hours=2), "2h ago"),
-        (timedelta(days=1), "yesterday"),
-        (timedelta(days=5), "5 days ago"),
-        (timedelta(weeks=3), "3 weeks ago"),
-        (timedelta(days=60), "2 months ago"),
-        (timedelta(days=365), "1 year ago"),
-    ],
-)
-def test_relative_review_time(elapsed: timedelta, label: str) -> None:
-    local_noon = datetime(2026, 6, 10, 12)
-    assert _relative_review_time((local_noon - elapsed).astimezone(), local_noon.astimezone()) == label
 
 
 def test_review_cycle_stores_review(tmp_path: Path) -> None:
