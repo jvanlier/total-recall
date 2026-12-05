@@ -104,7 +104,7 @@
     renderMath(event.detail.target);
     const counts = document.querySelector("#review-card")?.dataset;
     const counter = document.querySelector("[data-session-count]");
-    if (counts && counter) {
+    if (counts?.reviewed !== undefined && counter) {
       const remaining = counts.remaining === undefined ? "" : ` · ${counts.remaining} left`;
       counter.textContent = `${counts.reviewed} reviewed${remaining}`;
     }
