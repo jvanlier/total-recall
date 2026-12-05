@@ -26,7 +26,7 @@ from recall.cards import Card, ParseResult
 from recall.gitsync import GitSync, SyncResult
 from recall.parser import load_repo, markdown_files
 from recall.render import RenderedCard, render_card
-from recall.scheduler import Scheduler, load_config
+from recall.scheduler import Scheduler, _local_timezone, load_config
 from recall.store import ReviewStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -306,6 +306,40 @@ def _tree_nodes(
     return roots
 
 
+def _relative_review_time(reviewed_at: datetime, now: datetime) -> str:
+    minutes = int((now.timestamp() - reviewed_at.timestamp()) // 60)
+    if minutes < 1:
+        return "just now"
+    if minutes < 60:
+        return f"{minutes}m ago"
+
+    local_now = now.astimezone(_local_timezone(now))
+    local_reviewed = reviewed_at.astimezone(_local_timezone(reviewed_at))
+    days = (local_now.date() - local_reviewed.date()).days
+    if days <= 0:
+        return f"{minutes // 60}h ago"
+    if days == 1:
+        return "yesterday"
+    for unit, length in (("year", 365), ("month", 30), ("week", 7)):
+        count = days // length
+        if count:
+            return f"{count} {unit}{'s' if count != 1 else ''} ago"
+    return f"{days} days ago"
+
+
+def _review_history_context(state: AppState, card: Card | None) -> dict[str, str | None]:
+    if card is None:
+        return {}
+    assert state.scheduler is not None and card.id is not None
+    last_reviewed = state.scheduler.last_reviewed_at(card.id)
+    return {
+        "last_reviewed": _relative_review_time(last_reviewed, datetime.now(UTC)) if last_reviewed else None,
+        "last_reviewed_exact": last_reviewed.astimezone(_local_timezone(last_reviewed)).isoformat()
+        if last_reviewed
+        else None,
+    }
+
+
 def _rendered_card(state: AppState, card: Card) -> RenderedCard:
     return render_card(card, state.settings.cards_dir)
 
@@ -428,6 +462,7 @@ def _fragment_context(state: AppState, session: ReviewSession, card: Card | None
         "rendered": _rendered_card(state, card) if card else None,
         "remaining": remaining,
         "session": session,
+        **_review_history_context(state, card),
         "presentation_token": session.presentation_token,
         "pending": state.pending_reviews > 0,
     }

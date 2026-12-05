@@ -243,6 +243,7 @@ def test_review_cycle_stores_review(tmp_path: Path) -> None:
         response = client.get("/review/Deck")
         assert response.status_code == 200
         assert "Question" in response.text
+        assert "· New</p>" in response.text
         response = client.post(
             "/review/rate",
             data={
@@ -255,6 +256,8 @@ def test_review_cycle_stores_review(tmp_path: Path) -> None:
         )
         assert response.status_code == 200
         assert 'data-reviewed="1"' in response.text
+        [review] = ReviewStore(tmp_path / ".recall" / "reviews.db").read()
+        assert f'title="{review.t.astimezone().isoformat()}">Last reviewed ' in response.text
         response = client.post("/review/done", data={"scope": "Deck"})
         assert "Session complete" in response.text
         assert "Undo last rating" in response.text
