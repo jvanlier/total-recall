@@ -141,6 +141,9 @@ def test_due_reviews_are_shuffled_and_new_draws_use_full_pool(tmp_path: Path) ->
     for reviews in ([], [Review(card.id, NOW - timedelta(days=100), 4, 0) for card in result.cards]):
         scheduler = Scheduler(result, reviews, config=SchedulerConfig(new_per_day=1))
         scheduler._queue_rng = Random(42)
+        queue_seed = scheduler._queue_rng.getstate()
+        scheduler.counts("all", NOW)
+        assert scheduler._queue_rng.getstate() == queue_seed
         drawn = set()
         for _ in range(30):
             card = scheduler.next_card("all", NOW)
