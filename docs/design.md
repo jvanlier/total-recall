@@ -124,8 +124,9 @@ old-to-new card IDs.
 
 - **Sessions:** "Review all", a folder (every deck below it), or one deck.
 - **The day starts at 04:00** in the container's local time (`TZ`).
-- **New cards:** 20 per day across all decks, introduced in file order. Files
-  are taken in path order.
+- **New cards:** 10 per day per leaf deck by default, introduced in file order.
+  Files are taken in path order. Folder and all-deck scopes add up each leaf
+  deck's remaining daily allowance.
 - **Order within a session:** due learning cards first, then due reviews,
   then new cards. If only learning cards remain and the next one is due
   within 20 minutes, it is shown early.

@@ -443,6 +443,7 @@ load_scheduler_config = load_config
 
 __all__ = [
     "Config",
+    "DeckCounts",
     "Scheduler",
     "SchedulerConfig",
     "load_config",
