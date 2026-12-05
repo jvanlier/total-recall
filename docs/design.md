@@ -72,7 +72,7 @@ torch and has Python 3.14 wheels. It writes the parameters to
 
 ## State: the review log
 
-The SQLite `reviews` table is the only state, with one row per review:
+The SQLite `reviews` table stores one row per review:
 
 ```sql
 CREATE TABLE reviews (
@@ -102,7 +102,11 @@ transaction (WAL, `synchronous = FULL`), with no commit, rebase, or push on
 the review path, and the server's GitHub token can be read-only. The cost is
 that the database file must be backed up separately.
 
-Undo deletes the last row recorded by the running process.
+Undo deletes the last review recorded by the running process.
+
+The `suspended_cards` table stores the card ID, required note, and timestamp.
+Suspending a card excludes it from the review queue without changing its FSRS
+history. If the card is deleted, its suspension is no longer shown.
 
 A future relink feature (for when you reword a front) would add a table of
 old-to-new card IDs.
@@ -124,11 +128,12 @@ old-to-new card IDs.
 
 - **Sessions:** "Review all", a folder (every deck below it), or one deck.
 - **The day starts at 04:00** in the container's local time (`TZ`).
-- **New cards:** 20 per day across all decks, introduced in file order. Files
-  are taken in path order.
-- **Order within a session:** due learning cards first, then due reviews,
-  then new cards. If only learning cards remain and the next one is due
-  within 20 minutes, it is shown early.
+- **New cards:** 10 per day per leaf deck by default, sampled from all eligible
+  new cards in that deck. Folder and all-deck scopes add up each leaf deck's
+  remaining daily allowance.
+- **Order within a session:** due learning cards first, then shuffled due
+  reviews, then shuffled new cards. If only learning cards remain and the
+  next one is due within 20 minutes, it is shown early.
 - **Siblings are buried:** once one card from a block has been reviewed
   today, its siblings wait until tomorrow.
 
@@ -147,11 +152,15 @@ area in place. There's no JavaScript build step: htmx and KaTeX are stored
 in `static/`.
 
 - **Deck list:** a tree of decks and folders with due and new counts, a
-  "Review all" button, and a warning banner for parse problems.
+  "Review all" button, a warning banner for parse problems, and a link to
+  suspended cards when there are any in the current repository.
 - **Review:** shows the front, then "Show answer", then the rating buttons
-  Again, Hard, Good, Easy. An undo button reverts the last rating.
-- **Browse deck:** every card, fully rendered, with its due date. It doubles
-  as a preview, since nvim has none.
+  Again, Hard, Good, Easy. Undo reverts the last rating. Suspend asks for a
+  note and advances to the next card without recording a rating.
+- **Suspended (`/suspended`):** shows the cards and their notes, links to the
+  source on GitHub when available, and allows unsuspending a card.
+- **Browse deck:** every card, fully rendered, with its due date or status.
+  It doubles as a preview, since nvim has none.
 - **Done:** the session summary.
 
 Keyboard shortcuts:

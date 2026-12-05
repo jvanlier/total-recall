@@ -11,6 +11,8 @@
   --danger: #b23b3b;
   --warning-bg: #fff4cf;
   --warning-border: #b98500;
+  --cloze-answer-bg: #dceaf8;
+  --cloze-answer-text: #23476f;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -27,6 +29,8 @@
     --accent-strong: #b5d3f5;
     --warning-bg: #3b321a;
     --warning-border: #d3a62d;
+    --cloze-answer-bg: #29445f;
+    --cloze-answer-text: #d9eaff;
   }
 }
 
@@ -129,7 +133,7 @@ h2 { margin-top: 0; }
 .browse-card-heading { min-width: 0; }
 .browse-card-heading .card-meta { margin-bottom: .2rem; text-transform: capitalize; }
 .card-status { font-weight: 700; }
-.card-status-hidden { color: var(--danger); }
+.card-status-hidden, .card-status-suspended { color: var(--danger); }
 .card-status-new { color: var(--accent); }
 .card-id, .card-location { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
 .card-id { display: block; }
@@ -178,10 +182,19 @@ h2 { margin-top: 0; }
 .rating-easy { border-bottom: 3px solid #6b83c2; }
 .review-actions { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; }
 .review-actions form { margin: 0; }
+.suspend-form { margin-top: 1rem; }
+.suspend-form label { display: block; }
+.suspend-form textarea {
+  display: block; width: 100%; margin: .4rem 0 .75rem; padding: .5rem;
+  font: inherit; color: var(--text); background: var(--bg);
+}
+.suspension-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.suspended-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .done-state h1 { margin-bottom: .7rem; }
 .done-undo { margin-top: 1.25rem; }
 .done-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .7rem; margin-top: 1.5rem; }
 .cloze { padding: .1rem .25rem; border-radius: .25rem; background: var(--surface-muted); }
+.cloze-answer { padding: .1rem .25rem; border-radius: .25rem; color: var(--cloze-answer-text); background: var(--cloze-answer-bg); }
 .invalid-image { color: var(--danger); font-weight: 650; }
 
 @media (max-width: 540px) {

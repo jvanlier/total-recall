@@ -79,6 +79,30 @@
   document.addEventListener("click", (event) => {
     const target = event.target.closest?.("[data-show-answer]");
     if (target) showAnswer(target.closest("[data-card-id]"));
+
+    const toggle = event.target.closest?.("[data-show-suspend], [data-cancel-suspend]");
+    if (!toggle) return;
+    const card = toggle.closest("#review-card");
+    const form = card.querySelector("#suspend-form");
+    const button = card.querySelector("[data-show-suspend]");
+    const open = toggle === button && form.hidden;
+    form.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) form.elements.note.focus();
+    else {
+      form.reset();
+      form.elements.note.setCustomValidity("");
+      button.focus();
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const note = event.target;
+    if (note.id === "suspend-note") note.setCustomValidity(note.value.trim() ? "" : "Enter a suspension note.");
+  });
+
+  document.addEventListener("htmx:validation:failed", (event) => {
+    if (event.target.id === "suspend-note") event.target.reportValidity();
   });
 
   document.addEventListener("htmx:configRequest", (event) => {
@@ -88,9 +112,12 @@
 
   document.addEventListener("htmx:afterSwap", (event) => {
     renderMath(event.detail.target);
-    const reviewed = document.querySelector("#review-card")?.dataset?.reviewed;
+    const counts = document.querySelector("#review-card")?.dataset;
     const counter = document.querySelector("[data-session-count]");
-    if (reviewed !== undefined && counter) counter.textContent = `${reviewed} reviewed`;
+    if (counts?.reviewed !== undefined && counter) {
+      const remaining = counts.remaining === undefined ? "" : ` · ${counts.remaining} left`;
+      counter.textContent = `${counts.reviewed} reviewed${remaining}`;
+    }
     cardStarted();
   });
 
