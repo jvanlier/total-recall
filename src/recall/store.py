@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS suspended_cards (
     note TEXT NOT NULL CHECK (note <> ''),
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS buried_cards (
+    card_id TEXT PRIMARY KEY NOT NULL CHECK (card_id <> ''),
+    until_time TEXT NOT NULL
+);
 """
 
 
@@ -34,6 +38,12 @@ class Review:
     t: datetime
     rating: int
     ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class Burial:
+    card: str
+    until: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +107,7 @@ class ReviewStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._lock = threading.RLock()
-        self._undoable: list[tuple[int, Review]] = []
+        self._undoable: list[tuple[int, Review] | Burial] = []
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(_SCHEMA)
@@ -113,7 +123,7 @@ class ReviewStore:
 
     @property
     def pending(self) -> int:
-        """Return the number of reviews this process can still undo."""
+        """Return the number of actions this process can still undo."""
         with self._lock:
             return len(self._undoable)
 
@@ -162,13 +172,39 @@ class ReviewStore:
         with self._connect() as connection:
             return {card_id for (card_id,) in connection.execute("SELECT card_id FROM suspended_cards")}
 
-    def undo_last(self) -> Review | None:
-        """Delete and return the last review stored by this process, if any."""
+    def bury(self, card_id: str, until: datetime) -> None:
+        burial = Burial(_validate_card(card_id), _parse_timestamp(until))
+        with self._lock:
+            with self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO buried_cards (card_id, until_time) VALUES (?, ?) "
+                    "ON CONFLICT(card_id) DO UPDATE SET until_time = excluded.until_time",
+                    (burial.card, _format_timestamp(burial.until)),
+                )
+            self._undoable.append(burial)
+
+    def buried_ids(self, now: datetime) -> set[str]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT card_id FROM buried_cards WHERE until_time > ?", (_format_timestamp(_parse_timestamp(now)),)
+            )
+            return {card_id for (card_id,) in rows}
+
+    def undo_last(self) -> Review | Burial | None:
+        """Undo the last rating or burial recorded by this process, if any."""
         with self._lock:
             if not self._undoable:
                 return None
-            row_id, review = self._undoable[-1]
+            action = self._undoable[-1]
             with self._connect() as connection:
-                connection.execute("DELETE FROM reviews WHERE id = ?", (row_id,))
+                if isinstance(action, Burial):
+                    connection.execute(
+                        "DELETE FROM buried_cards WHERE card_id = ? AND until_time = ?",
+                        (action.card, _format_timestamp(action.until)),
+                    )
+                    removed = action
+                else:
+                    row_id, removed = action
+                    connection.execute("DELETE FROM reviews WHERE id = ?", (row_id,))
             self._undoable.pop()
-            return review
+            return removed

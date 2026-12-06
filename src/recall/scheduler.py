@@ -22,7 +22,7 @@ from fsrs import Scheduler as FsrsScheduler
 from fsrs import State as FsrsState
 
 from recall.cards import Card, ParseResult
-from recall.store import Review, ReviewStore
+from recall.store import Burial, Review, ReviewStore
 
 _DEFAULT_LEARNING_STEPS = (timedelta(minutes=1), timedelta(minutes=10))
 _DEFAULT_RELEARNING_STEPS = (timedelta(minutes=10),)
@@ -335,13 +335,27 @@ class Scheduler:
             return True
         return card.deck == value or card.deck.startswith(f"{value}/")
 
+    def bury(self, card_id: str, now: datetime) -> None:
+        """Keep a card out of the queue until the next review day, without rating it."""
+        if card_id not in self._cards_by_id:
+            raise ValueError(f"unknown card ID: {card_id}")
+        if self.log is None:
+            raise RuntimeError("bury requires a ReviewStore")
+        _, day_end = _day_bounds(_utc(now), self.config.day_start_hour)
+        self.log.bury(card_id, day_end)
+
+    def excluded_ids(self, now: datetime) -> set[str]:
+        if self.log is None:
+            return set()
+        return self.log.suspended_ids() | self.log.buried_ids(now)
+
     def _queue_parts(
         self,
         scope: str | Path | None,
         now: datetime,
         *,
         order: bool,
-        suspended_ids: set[str] | None = None,
+        excluded_ids: set[str] | None = None,
     ) -> tuple[list[Card], list[Card], list[Card], list[Card], int]:
         now_utc = _utc(now)
         day_start, day_end = _day_bounds(now, self.config.day_start_hour)
@@ -362,15 +376,15 @@ class Scheduler:
         new_total = 0
         future_learning: list[Card] = []
         learning_cutoff = now_utc + timedelta(minutes=self.config.learn_ahead_minutes)
-        if suspended_ids is None:
-            suspended_ids = self.log.suspended_ids() if self.log is not None else set()
+        if excluded_ids is None:
+            excluded_ids = self.excluded_ids(now)
         for card in self._cards:
             if card.id is None or not self._in_scope(card, scope):
                 continue
             history = self._reviews_by_card[card.id]
             if card.id in today_reviews and min(item.t for item in history) >= day_start:
                 introduced_today[card.deck] += 1
-            if card.hidden or card.id in suspended_ids:
+            if card.hidden or card.id in excluded_ids:
                 continue
             state = self._states.get(card.id)
             if state is None:
@@ -415,10 +429,10 @@ class Scheduler:
             return new[0]
         return future_learning[0] if future_learning else None
 
-    def counts(self, scope: str | Path | None, now: datetime, *, suspended_ids: set[str] | None = None) -> DeckCounts:
+    def counts(self, scope: str | Path | None, now: datetime, *, excluded_ids: set[str] | None = None) -> DeckCounts:
         """Count due, available new, and total unseen cards in *scope*."""
         learning, review, new, future_learning, new_total = self._queue_parts(
-            scope, now, order=False, suspended_ids=suspended_ids
+            scope, now, order=False, excluded_ids=excluded_ids
         )
         return DeckCounts(len(learning) + len(review) + len(future_learning), len(new), new_total)
 
@@ -438,13 +452,13 @@ class Scheduler:
         self._states[card_id] = state
         return self._cards_by_id[card_id]
 
-    def undo(self) -> Review | None:
-        """Undo the last review recorded by this process and replay the affected card."""
+    def undo(self) -> Review | Burial | None:
+        """Undo the last rating or burial, replaying FSRS only for a rating."""
         if self.log is None:
             return None
         removed = self.log.undo_last()
-        if removed is None:
-            return None
+        if not isinstance(removed, Review):
+            return removed
 
         for index in range(len(self._reviews) - 1, -1, -1):
             if self._reviews[index] == removed:

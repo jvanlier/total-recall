@@ -27,7 +27,7 @@ from recall.gitsync import GitSync, SyncResult
 from recall.parser import load_repo, markdown_files
 from recall.render import RenderedCard, render_card
 from recall.scheduler import Scheduler, _local_timezone, load_config
-from recall.store import ReviewStore
+from recall.store import Review, ReviewStore
 
 _LOGGER = logging.getLogger(__name__)
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -167,7 +167,6 @@ class AppState:
     last_sync_attempt: float = 0.0
     sync_gate: asyncio.Lock = field(default_factory=asyncio.Lock)
     sync_task: asyncio.Task[SyncResult] | None = None
-    pending_reviews: int = 0
     sessions: dict[str, ReviewSession] = field(default_factory=dict)
 
 
@@ -285,7 +284,7 @@ def _set_session_cookie(response, token: str, new: bool) -> None:
 
 
 def _tree_nodes(
-    scheduler: Scheduler, parse_result: ParseResult, now: datetime, suspended_ids: set[str]
+    scheduler: Scheduler, parse_result: ParseResult, now: datetime, excluded_ids: set[str]
 ) -> list[DeckNode]:
     roots: list[DeckNode] = []
     by_path: dict[str, DeckNode] = {}
@@ -297,7 +296,7 @@ def _tree_nodes(
             node = by_path.get(path)
             if node is None:
                 kind = "deck" if index == len(parts) - 1 else "folder"
-                counts = scheduler.counts(path, now, suspended_ids=suspended_ids)
+                counts = scheduler.counts(path, now, excluded_ids=excluded_ids)
                 node = DeckNode(name, path, kind, counts.due, counts.new, counts.new_total)
                 by_path[path] = node
                 parent_children.append(node)
@@ -464,7 +463,7 @@ def _fragment_context(state: AppState, session: ReviewSession, card: Card | None
         "session": session,
         **_review_history_context(state, card),
         "presentation_token": session.presentation_token,
-        "pending": state.pending_reviews > 0,
+        "pending": state.log.pending > 0,
         "intervals": _rating_intervals(state, card) if card else {},
     }
 
@@ -522,10 +521,16 @@ def _required_string(payload: Mapping[str, object], key: str) -> str:
 
 
 def _validate_presentation(
-    state: AppState, session: ReviewSession, card_id: str, payload: Mapping[str, object]
+    state: AppState, session: ReviewSession, card_id: str, payload: Mapping[str, object], now: datetime
 ) -> None:
+    assert state.scheduler is not None
     card = _card_by_id(state, card_id)
-    if card is None or card.hidden or not _in_scope(card, session.scope) or card_id in state.log.suspended_ids():
+    if (
+        card is None
+        or card.hidden
+        or not _in_scope(card, session.scope)
+        or card_id in state.scheduler.excluded_ids(now)
+    ):
         raise HTTPException(status_code=400, detail="unknown card ID for scope")
     presentation = _required_string(payload, "presentation")
     if session.current_card != card_id or session.presentation_token != presentation:
@@ -667,11 +672,12 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             now = datetime.now(UTC)
             suspended_ids = state.log.suspended_ids()
             suspended_count = sum(card.id in suspended_ids for card in state.parse_result.cards)
+            excluded_ids = suspended_ids | state.log.buried_ids(now)
             return templates.TemplateResponse(
                 request=request,
                 name="deck_list.html",
                 context={
-                    "tree": _tree_nodes(state.scheduler, state.parse_result, now, suspended_ids),
+                    "tree": _tree_nodes(state.scheduler, state.parse_result, now, excluded_ids),
                     "suspended_count": suspended_count,
                     "warnings": state.warnings,
                 },
@@ -765,15 +771,33 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             rating = _required_integer(payload, "rating", minimum=1, maximum=4)
             elapsed = _required_integer(payload, elapsed_key, minimum=0)
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
-            _validate_presentation(state, session, card_id, payload)
-
             reviewed_at = datetime.now(UTC)
+            _validate_presentation(state, session, card_id, payload, reviewed_at)
+
             state.scheduler.record(card_id, rating, elapsed, reviewed_at)
-            state.pending_reviews = state.log.pending
             session.reviewed += 1
             next_card = state.scheduler.next_card(submitted_scope, reviewed_at)
             _present(session, next_card)
             response = _review_response(request, templates, state, session, next_card, reviewed_at)
+        _set_session_cookie(response, token, new)
+        return response
+
+    @app.post("/review/bury", name="bury")
+    async def bury(request: Request) -> HTMLResponse:
+        payload = await _request_payload(request)
+        card_id = _required_string(payload, "card")
+        async with state.sync_gate:
+            await _wait_for_running_sync(state)
+            refresh_decks(state)
+            assert state.scheduler is not None
+            scope = _validated_scope(state, _required_string(payload, "scope"))
+            token, session, new = _session_from_cookie(request, state, scope, replace=False)
+            now = datetime.now(UTC)
+            _validate_presentation(state, session, card_id, payload, now)
+            state.scheduler.bury(card_id, now)
+            card = state.scheduler.next_card(scope, now)
+            _present(session, card)
+            response = _review_response(request, templates, state, session, card, now)
         _set_session_cookie(response, token, new)
         return response
 
@@ -790,8 +814,8 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             assert state.scheduler is not None
             scope = _validated_scope(state, _required_string(payload, "scope"))
             token, session, new = _session_from_cookie(request, state, scope, replace=False)
-            _validate_presentation(state, session, card_id, payload)
             now = datetime.now(UTC)
+            _validate_presentation(state, session, card_id, payload, now)
             state.log.suspend(card_id, note, now)
             card = state.scheduler.next_card(scope, now)
             _present(session, card)
@@ -809,8 +833,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             submitted_scope = _validated_scope(state, _required_string(payload, "scope"))
             token, session, new = _session_from_cookie(request, state, submitted_scope, replace=False)
             removed = state.scheduler.undo()
-            state.pending_reviews = state.log.pending
-            if removed is not None:
+            if isinstance(removed, Review):
                 session.reviewed = max(0, session.reviewed - 1)
             now = datetime.now(UTC)
             card = _card_by_id(state, removed.card) if removed is not None else None
@@ -818,7 +841,7 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
                 card is None
                 or card.hidden
                 or not _in_scope(card, submitted_scope)
-                or card.id in state.log.suspended_ids()
+                or card.id in state.scheduler.excluded_ids(now)
             ):
                 card = state.scheduler.next_card(submitted_scope, now)
             _present(session, card)
