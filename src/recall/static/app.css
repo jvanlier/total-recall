@@ -62,7 +62,7 @@ button, .button { font: inherit; }
 .page-heading, .review-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 h1 { margin: 0 0 1.5rem; font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.15; }
 h2 { margin-top: 0; }
-.eyebrow, .card-meta, .rating-label, .session-count, .folder-label {
+.eyebrow, .card-meta, .session-count, .folder-label {
   color: var(--muted); font-size: .82rem; letter-spacing: .03em;
 }
 .eyebrow { margin: 0 0 .35rem; text-transform: uppercase; font-weight: 700; }
@@ -165,14 +165,12 @@ h2 { margin-top: 0; }
 .card-content p:last-child { margin-bottom: 0; }
 .button-answer { width: 100%; margin: .9rem 0 0; padding: clamp(1rem, 4vw, 2rem); }
 .ratings { margin-top: 1.25rem; }
-.rating-label { margin: 0 0 .45rem; text-align: center; }
 .rating-form { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
 .rating {
-  display: flex; min-height: 4.2rem; flex-direction: column; align-items: center; justify-content: center;
+  display: flex; min-height: 3.2rem; flex-direction: column; align-items: center; justify-content: center;
   gap: .05rem; border: 1px solid var(--border); border-radius: .6rem; color: var(--text);
   background: var(--surface); cursor: pointer; font-weight: 650;
 }
-.rating strong { font-size: 1.15rem; }
 .rating span { font-size: .82rem; }
 .rating-interval { color: var(--muted); font-size: .75rem; font-weight: 500; }
 .rating:hover { border-color: var(--accent); background: var(--surface-muted); }
@@ -209,6 +207,6 @@ h2 { margin-top: 0; }
   .browse-card-header { align-items: flex-start; flex-direction: column; gap: .35rem; }
   .browse-sides { grid-template-columns: minmax(0, 1fr); }
   .rating-form { gap: .35rem; }
-  .rating { min-height: 4.5rem; padding: .35rem .15rem; }
+  .rating { padding: .35rem .15rem; }
   .review-actions { position: sticky; bottom: 0; margin-left: -1rem; margin-right: -1rem; padding: .7rem 1rem calc(.7rem + var(--safe-bottom)); background: color-mix(in srgb, var(--bg) 92%, transparent); }
 }

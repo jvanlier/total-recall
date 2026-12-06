@@ -30,7 +30,6 @@
       [{ height: "0px", marginTop: "0px", overflow: "hidden" }, { height: `${ratings.offsetHeight}px`, overflow: "hidden" }],
       { duration: 480, easing: ease }
     );
-    ratings.querySelector(".rating-label")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 250, fill: "backwards" });
     ratings.querySelectorAll(".rating").forEach((rating, i) => riseIn(rating, 12, 360, 300 + i * 55));
   };
 

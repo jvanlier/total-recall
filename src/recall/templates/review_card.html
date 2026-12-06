@@ -10,15 +10,15 @@
   </article>
 
   <div class="ratings" data-ratings hidden>
-    <p class="rating-label">How well did you remember it?</p>
     <form class="rating-form" hx-post="{{ url_for('rate').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="card" value="{{ card.id }}">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <input type="hidden" name="ms" value="0" data-elapsed>
       <input type="hidden" name="presentation" value="{{ presentation_token }}">
       {% for label in ('Again', 'Hard', 'Good', 'Easy') %}
-      <button class="rating rating-{{ label|lower }}" type="submit" name="rating" value="{{ loop.index }}">
-        <strong>{{ loop.index }}</strong>
+      <button class="rating rating-{{ label|lower }}" type="submit" name="rating" value="{{ loop.index }}"
+        title="Shortcut: {{ loop.index }}{% if label == 'Good' %}, Enter, or Space{% endif %}"
+        aria-keyshortcuts="{{ loop.index }}{% if label == 'Good' %} Enter Space{% endif %}">
         <span>{{ label }}</span>
         <small class="rating-interval">{{ intervals[loop.index] }}</small>
       </button>
