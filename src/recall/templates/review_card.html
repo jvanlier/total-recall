@@ -31,7 +31,13 @@
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit" data-undo>Undo</button>
     </form>
-    <button class="button button-secondary" type="button" data-show-suspend aria-controls="suspend-form" aria-expanded="false">Suspend</button>
+    <form hx-post="{{ url_for('bury').path }}" hx-target="#review-card" hx-swap="outerHTML">
+      <input type="hidden" name="card" value="{{ card.id }}">
+      <input type="hidden" name="scope" value="{{ session.scope }}">
+      <input type="hidden" name="presentation" value="{{ presentation_token }}">
+      <button class="button button-secondary" type="submit" title="Skip this card until the next review day without rating it">Bury</button>
+    </form>
+    <button class="button button-secondary" type="button" data-show-suspend aria-controls="suspend-form" aria-expanded="false" title="Add a note and keep this card out of reviews until you unsuspend it">Suspend</button>
     <form hx-post="{{ url_for('done').path }}" hx-target="#review-card" hx-swap="outerHTML">
       <input type="hidden" name="scope" value="{{ session.scope }}">
       <button class="button button-secondary" type="submit">Done</button>

@@ -102,7 +102,7 @@ transaction (WAL, `synchronous = FULL`), with no commit, rebase, or push on
 the review path, and the server's GitHub token can be read-only. The cost is
 that the database file must be backed up separately.
 
-Undo deletes the last review recorded by the running process.
+Undo reverses the last rating or manual burial recorded by the running process.
 
 The `suspended_cards` table stores the card ID, required note, and timestamp.
 Suspending a card excludes it from the review queue without changing its FSRS
@@ -136,6 +136,8 @@ old-to-new card IDs.
   next one is due within 20 minutes, it is shown early.
 - **Siblings are buried:** once one card from a block has been reviewed
   today, its siblings wait until tomorrow.
+- **Manual burial:** Bury skips only the current card until the next review
+  day, without recording a rating. The burial survives a restart.
 
 ## Git sync
 
@@ -155,8 +157,9 @@ in `static/`.
   "Review all" button, a warning banner for parse problems, and a link to
   suspended cards when there are any in the current repository.
 - **Review:** shows the front, then "Show answer", then the rating buttons
-  Again, Hard, Good, Easy. Undo reverts the last rating. Suspend asks for a
-  note and advances to the next card without recording a rating.
+  Again, Hard, Good, Easy. Use Bury to skip a card if you peeked at the
+  answer. Undo reverts the last rating or burial. Suspend asks for a note
+  and advances to the next card without recording a rating.
 - **Suspended (`/suspended`):** shows the cards and their notes, links to the
   source on GitHub when available, and allows unsuspending a card.
 - **Browse deck:** every card, fully rendered, with its due date or status.

@@ -171,6 +171,26 @@ def test_suspension_excludes_due_and_new_cards_until_unsuspended(tmp_path: Path)
     assert scheduler.next_card("all", NOW) == reviewed
 
 
+def test_bury_survives_restart_until_next_local_review_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "Europe/Amsterdam")
+    result = parsed_repo(tmp_path, "question::answer\n")
+    card = result.cards[0]
+    assert card.id is not None
+    db_path = tmp_path / "reviews.db"
+    log = ReviewStore(db_path)
+    config = SchedulerConfig(day_start_hour=5)
+    scheduler = Scheduler(result, log=log, config=config)
+    scheduler.bury(card.id, NOW)
+    assert log.read() == []
+    assert scheduler.next_card("Deck", NOW) is None
+
+    restarted = Scheduler(result, log=ReviewStore(db_path), config=config)
+    next_day = datetime(2026, 6, 11, 3, tzinfo=UTC)  # 05:00 in Amsterdam
+    assert restarted.counts("all", next_day - timedelta(seconds=1)).new == 0
+    assert restarted.next_card("all", next_day - timedelta(seconds=1)) is None
+    assert restarted.next_card("all", next_day) == card
+
+
 def test_record_matches_state_after_reloading_log(tmp_path: Path) -> None:
     result = parsed_repo(tmp_path, "one::1\n")
     log = ReviewStore(tmp_path / "reviews.db")

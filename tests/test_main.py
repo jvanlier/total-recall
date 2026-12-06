@@ -163,6 +163,44 @@ def test_suspending_requires_note_and_current_presentation(tmp_path: Path) -> No
     assert [(item.card_id, item.note) for item in log.list_suspended()] == [(presented[1], "Fix it")]
 
 
+def test_undo_bury_from_session_summary_before_undoing_rating(tmp_path: Path) -> None:
+    app = app_for(tmp_path)
+    card = load_repo(tmp_path).cards[0]
+    with TestClient(app) as client:
+        response = client.get("/review/Deck")
+        assert 'hx-post="/review/bury"' in response.text
+        response = client.post(
+            "/review/rate",
+            data={
+                "card": card.id,
+                "scope": "Deck",
+                "rating": "1",
+                "ms": "42",
+                "presentation": presentation_token(response.text),
+            },
+        )
+        payload = {"card": card.id, "scope": "Deck", "presentation": presentation_token(response.text)}
+        assert client.post("/review/bury", data={**payload, "presentation": "stale"}).status_code == 400
+
+        response = client.post("/review/bury", data=payload)
+        assert response.status_code == 200
+        assert "Session complete" in response.text
+        assert 'data-reviewed="1"' in response.text
+        assert "data-undo" in response.text
+        assert ">0</strong> due" in client.get("/").text
+        assert len(app.state.recall.log.read()) == 1
+
+        response = client.post("/review/undo", data={"scope": "Deck"})
+        assert f'data-card-id="{card.id}"' in response.text
+        assert 'data-reviewed="1"' in response.text
+        assert 'data-remaining="1"' in response.text
+        assert len(app.state.recall.log.read()) == 1
+
+        response = client.post("/review/undo", data={"scope": "Deck"})
+        assert 'data-reviewed="0"' in response.text
+        assert app.state.recall.log.read() == []
+
+
 def test_deck_list_loads_suspended_ids_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = app_for(tmp_path)
     folder = tmp_path / "Folder"
@@ -260,7 +298,7 @@ def test_review_cycle_stores_review(tmp_path: Path) -> None:
         assert f'title="{review.t.astimezone().isoformat()}">Last reviewed ' in response.text
         response = client.post("/review/done", data={"scope": "Deck"})
         assert "Session complete" in response.text
-        assert "Undo last rating" in response.text
+        assert "data-undo>Undo</button>" in response.text
 
     reviews = ReviewStore(tmp_path / ".recall" / "reviews.db").read()
     assert [(review.card, review.rating, review.ms) for review in reviews] == [(card.id, 3, 42)]

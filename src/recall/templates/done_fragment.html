@@ -5,7 +5,7 @@
   {% if pending %}
   <form class="done-undo" hx-post="{{ url_for('undo').path }}" hx-target="#review-card" hx-swap="outerHTML">
     <input type="hidden" name="scope" value="{{ session.scope }}">
-    <button class="button button-secondary" type="submit" data-undo>Undo last rating</button>
+    <button class="button button-secondary" type="submit" data-undo>Undo</button>
   </form>
   {% endif %}
   <div class="done-actions">
