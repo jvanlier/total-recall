@@ -102,7 +102,8 @@ transaction (WAL, `synchronous = FULL`), with no commit, rebase, or push on
 the review path, and the server's GitHub token can be read-only. The cost is
 that the database file must be backed up separately.
 
-Undo reverses the last rating or manual burial recorded by the running process.
+Undo reverses the last rating, manual burial, or suspension recorded by the
+running process.
 
 The `suspended_cards` table stores the card ID, required note, and timestamp.
 Suspending a card excludes it from the review queue without changing its FSRS

@@ -163,12 +163,13 @@ def test_suspending_requires_note_and_current_presentation(tmp_path: Path) -> No
     assert [(item.card_id, item.note) for item in log.list_suspended()] == [(presented[1], "Fix it")]
 
 
-def test_undo_bury_from_session_summary_before_undoing_rating(tmp_path: Path) -> None:
+@pytest.mark.parametrize("action", ["bury", "suspend"])
+def test_undo_exclusion_from_session_summary_before_undoing_rating(tmp_path: Path, action: str) -> None:
     app = app_for(tmp_path)
     card = load_repo(tmp_path).cards[0]
     with TestClient(app) as client:
         response = client.get("/review/Deck")
-        assert 'hx-post="/review/bury"' in response.text
+        assert f'hx-post="/review/{action}"' in response.text
         response = client.post(
             "/review/rate",
             data={
@@ -180,9 +181,11 @@ def test_undo_bury_from_session_summary_before_undoing_rating(tmp_path: Path) ->
             },
         )
         payload = {"card": card.id, "scope": "Deck", "presentation": presentation_token(response.text)}
-        assert client.post("/review/bury", data={**payload, "presentation": "stale"}).status_code == 400
+        if action == "suspend":
+            payload["note"] = "Fix it"
+        assert client.post(f"/review/{action}", data={**payload, "presentation": "stale"}).status_code == 400
 
-        response = client.post("/review/bury", data=payload)
+        response = client.post(f"/review/{action}", data=payload)
         assert response.status_code == 200
         assert "Session complete" in response.text
         assert 'data-reviewed="1"' in response.text
@@ -195,6 +198,7 @@ def test_undo_bury_from_session_summary_before_undoing_rating(tmp_path: Path) ->
         assert 'data-reviewed="1"' in response.text
         assert 'data-remaining="1"' in response.text
         assert len(app.state.recall.log.read()) == 1
+        assert app.state.recall.log.list_suspended() == []
 
         response = client.post("/review/undo", data={"scope": "Deck"})
         assert 'data-reviewed="0"' in response.text
@@ -231,9 +235,19 @@ def test_active_suspension_banner_listing_and_unsuspend(tmp_path: Path, monkeypa
 
     with TestClient(app) as client:
         assert "suspended card" not in client.get("/").text
-        log.suspend(card.id, "Fix <wording>", datetime.now(UTC))
+        response = client.get("/review/Deck")
+        response = client.post(
+            "/review/suspend",
+            data={
+                "card": card.id,
+                "scope": "Deck",
+                "presentation": presentation_token(response.text),
+                "note": "Fix <wording>",
+            },
+        )
+        assert "Session complete" in response.text
+        assert "data-undo" in response.text
         assert 'href="/suspended">1 suspended card' in client.get("/").text
-        assert "Session complete" in client.get("/review/Deck").text
         response = client.get("/suspended")
         assert "Fix &lt;wording&gt;" in response.text
         assert "Old note" not in response.text
@@ -244,7 +258,9 @@ def test_active_suspension_banner_listing_and_unsuspend(tmp_path: Path, monkeypa
         assert response.status_code == 303
         assert response.headers["location"] == "/suspended"
         assert "suspended card" not in client.get("/").text
-        assert f'data-card-id="{card.id}"' in client.get("/review/Deck").text
+        response = client.get("/review/Deck")
+        assert f'data-card-id="{card.id}"' in response.text
+        assert app.state.recall.log.pending == 0
 
 
 def test_review_remaining_count_tracks_scope_rate_undo_and_done(tmp_path: Path) -> None:

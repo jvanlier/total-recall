@@ -27,7 +27,7 @@ from recall.gitsync import GitSync, SyncResult
 from recall.parser import load_repo, markdown_files
 from recall.render import RenderedCard, render_card
 from recall.scheduler import Scheduler, _local_timezone, load_config
-from recall.store import Review, ReviewStore
+from recall.store import Review, ReviewStore, SuspendedCard
 
 _LOGGER = logging.getLogger(__name__)
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -836,7 +836,10 @@ def create_app(settings: Settings | Mapping[str, object] | None = None) -> FastA
             if isinstance(removed, Review):
                 session.reviewed = max(0, session.reviewed - 1)
             now = datetime.now(UTC)
-            card = _card_by_id(state, removed.card) if removed is not None else None
+            card = None
+            if removed is not None:
+                card_id = removed.card_id if isinstance(removed, SuspendedCard) else removed.card
+                card = _card_by_id(state, card_id)
             if (
                 card is None
                 or card.hidden

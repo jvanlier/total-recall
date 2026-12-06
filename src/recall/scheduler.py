@@ -22,7 +22,7 @@ from fsrs import Scheduler as FsrsScheduler
 from fsrs import State as FsrsState
 
 from recall.cards import Card, ParseResult
-from recall.store import Burial, Review, ReviewStore
+from recall.store import Burial, Review, ReviewStore, SuspendedCard
 
 _DEFAULT_LEARNING_STEPS = (timedelta(minutes=1), timedelta(minutes=10))
 _DEFAULT_RELEARNING_STEPS = (timedelta(minutes=10),)
@@ -452,8 +452,8 @@ class Scheduler:
         self._states[card_id] = state
         return self._cards_by_id[card_id]
 
-    def undo(self) -> Review | Burial | None:
-        """Undo the last rating or burial, replaying FSRS only for a rating."""
+    def undo(self) -> Review | Burial | SuspendedCard | None:
+        """Undo the last review action, replaying FSRS only for a rating."""
         if self.log is None:
             return None
         removed = self.log.undo_last()
