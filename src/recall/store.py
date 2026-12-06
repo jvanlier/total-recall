@@ -107,7 +107,7 @@ class ReviewStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._lock = threading.RLock()
-        self._undoable: list[tuple[int, Review] | Burial] = []
+        self._undoable: list[tuple[int, Review] | Burial | SuspendedCard] = []
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(_SCHEMA)
@@ -149,17 +149,27 @@ class ReviewStore:
         card_id = _validate_card(card_id)
         if not isinstance(note, str) or not note.strip():
             raise ValueError("a suspension note is required")
-        created_at = _format_timestamp(_parse_timestamp(at))
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO suspended_cards (card_id, note, created_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(card_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
-                (card_id, note.strip(), created_at),
-            )
+        suspension = SuspendedCard(card_id, note.strip(), _parse_timestamp(at).astimezone(UTC).replace(microsecond=0))
+        with self._lock:
+            with self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO suspended_cards (card_id, note, created_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(card_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+                    (suspension.card_id, suspension.note, _format_timestamp(suspension.created_at)),
+                )
+            self._forget_suspension(card_id)
+            self._undoable.append(suspension)
+
+    def _forget_suspension(self, card_id: str) -> None:
+        self._undoable = [
+            action for action in self._undoable if not (isinstance(action, SuspendedCard) and action.card_id == card_id)
+        ]
 
     def unsuspend(self, card_id: str) -> None:
-        with self._connect() as connection:
-            connection.execute("DELETE FROM suspended_cards WHERE card_id = ?", (_validate_card(card_id),))
+        with self._lock:
+            with self._connect() as connection:
+                connection.execute("DELETE FROM suspended_cards WHERE card_id = ?", (_validate_card(card_id),))
+            self._forget_suspension(card_id)
 
     def list_suspended(self) -> list[SuspendedCard]:
         with self._connect() as connection:
@@ -190,8 +200,8 @@ class ReviewStore:
             )
             return {card_id for (card_id,) in rows}
 
-    def undo_last(self) -> Review | Burial | None:
-        """Undo the last rating or burial recorded by this process, if any."""
+    def undo_last(self) -> Review | Burial | SuspendedCard | None:
+        """Undo the last rating, burial, or suspension recorded by this process, if any."""
         with self._lock:
             if not self._undoable:
                 return None
@@ -201,6 +211,12 @@ class ReviewStore:
                     connection.execute(
                         "DELETE FROM buried_cards WHERE card_id = ? AND until_time = ?",
                         (action.card, _format_timestamp(action.until)),
+                    )
+                    removed = action
+                elif isinstance(action, SuspendedCard):
+                    connection.execute(
+                        "DELETE FROM suspended_cards WHERE card_id = ? AND note = ? AND created_at = ?",
+                        (action.card_id, action.note, _format_timestamp(action.created_at)),
                     )
                     removed = action
                 else:
